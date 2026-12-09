@@ -25,3 +25,21 @@ jobs:
           node --check /tmp/nuvio-worker-build/index.js
           node --check packages/nuvio-worker/worker.js
           node --test packages/nuvio-worker/worker.test.mjs
+      - name: Smoke test deployed Worker
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          const base = "https://nuvio-addon-manager.smart-upload-stream.workers.dev";
+          const healthResponse = await fetch(base + "/health");
+          assert.equal(healthResponse.status, 200, "health endpoint must return HTTP 200");
+          const health = await healthResponse.json();
+          assert.equal(health.ok, true, "health endpoint must report ok");
+          const manifestResponse = await fetch(base + "/manifest.json");
+          assert.equal(manifestResponse.status, 200, "manifest endpoint must return HTTP 200");
+          const manifest = await manifestResponse.json();
+          assert.equal(manifest.id, "org.nuvio.addon-manager");
+          assert.ok(manifest.resources.includes("stream"));
+          assert.ok(manifest.catalogs.some((catalog) => catalog.type === "movie"));
+          assert.ok(manifest.catalogs.some((catalog) => catalog.type === "series"));
+          console.log("Deployed Worker health and manifest checks passed.");
+          NODE
