@@ -82,7 +82,7 @@ function isBlocked(stream, filters) {
 function isRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
-function streamDedupKey(stream): string | null {
+function streamDedupKey(stream) {
   const fileIndex = stream.fileIdx ?? stream.torrent?.fileIdx ?? 0;
   if (typeof stream.url === "string" && stream.url) return "url:" + stream.url + "|file:" + fileIndex;
   if (typeof stream.externalUrl === "string" && stream.externalUrl) return "external:" + stream.externalUrl + "|file:" + fileIndex;
@@ -91,7 +91,7 @@ function streamDedupKey(stream): string | null {
   if (typeof infoHash === "string" && infoHash) return "hash:" + infoHash.toLowerCase() + "|file:" + fileIndex;
   return null;
 }
-function deduplicateStreams(streams): JsonObject[] {
+function deduplicateStreams(streams) {
   const unique = [];
   const byKey = new Map();
   for (const stream of streams) {
