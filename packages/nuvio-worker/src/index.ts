@@ -81,7 +81,7 @@ const DASHBOARD = `<!doctype html><html><head><meta name="viewport" content="wid
 <h1>Nuvio Add-on Manager</h1><p class="muted">Manage source add-ons and stream preferences. Your admin token stays in this browser.</p>
 <section><h2>Admin token</h2><input id="token" type="password" placeholder="Paste ADMIN_TOKEN"><button onclick="saveToken()">Connect dashboard</button><p id="status" class="muted"></p></section>
 <section><h2>Add an add-on</h2><input id="name" placeholder="Add-on name"><input id="url" placeholder="https://example.com/manifest.json"><button onclick="addAddon()">Add source</button><div id="addons"></div></section>
-<section><h2>Stream filters (JSON)</h2><textarea id="filters" rows="12" spellcheck="false"></textarea><button onclick="saveFilters()">Save filters</button><small>Fields: blockedWords, minimumQuality (SD/480p/720p/1080p/2160p/4K), preferredLanguages, preferredSources, qualityWeights, cachedBonus.</small></section>
+<section><h2>Catalog & stream filters (JSON)</h2><textarea id="filters" rows="12" spellcheck="false"></textarea><button onclick="saveFilters()">Save filters</button><small>Stream fields: blockedWords, minimumQuality, preferredLanguages, preferredSources, qualityWeights, cachedBonus. Catalog fields: catalogFilters.blockedGenres, includeGenres, blockedWords, minYear, maxYear.</small></section>
 <script>
 const $=id=>document.getElementById(id);const token=()=>localStorage.getItem('nuvio-admin-token')||'';
 function saveToken(){localStorage.setItem('nuvio-admin-token',$('token').value);load()}
@@ -89,6 +89,7 @@ async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{'con
 async function load(){try{$('token').value=token();const [a,f]=await Promise.all([api('/api/addons'),api('/api/filters')]);$('addons').innerHTML=a.map(x=>'<div class="item"><span>'+escapeHtml(x.name)+'<br><small>'+escapeHtml(x.manifest_url)+'</small></span><button onclick="removeAddon(\\''+x.id+'\\')">Remove</button></div>').join('')||'<p class="muted">No add-ons configured.</p>';$('filters').value=JSON.stringify(f,null,2);$('status').textContent='Connected.'}catch(e){$('status').textContent=e.message}}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function addAddon(){try{await api('/api/addons',{method:'POST',body:JSON.stringify({name:$('name').value,manifest_url:$('url').value})});$('name').value='';$('url').value='';load()}catch(e){alert(e.message)}}
+async function toggleAddon(id,enabled){try{await api('/api/addons/'+id,{method:'PATCH',body:JSON.stringify({enabled})});load()}catch(e){alert(e.message)}}
 async function removeAddon(id){try{await api('/api/addons/'+id,{method:'DELETE'});load()}catch(e){alert(e.message)}}
 async function saveFilters(){try{await api('/api/filters',{method:'PUT',body:$('filters').value});alert('Filters saved')}catch(e){alert(e.message)}}
 </script></body></html>`;
@@ -130,7 +131,7 @@ export default {
         const sources = await getSources(env);
         const manifests = await Promise.all(sources.map((s) => sourceManifest(s).catch(() => null)));
         const types = new Set<string>(["movie", "series"]); for (const m of manifests) for (const t of (m?.types ?? [])) types.add(t);
-        return response({ id: "org.nuvio.addon-manager", version: "0.1.0", name: "Nuvio Add-on Manager", description: "Unified catalogs and streams from your configured add-ons.", resources: ["catalog", "meta", "stream"], types: [...types], catalogs: ["movie", "series"].map((type) => ({ type, id: "nuvio_all_" + type, name: "All " + (type === "movie" ? "Movies" : "Series") })), behaviorHints: { configurable: true, configurationRequired: false } });
+        return response({ id: "org.nuvio.addon-manager", version: "0.1.0", name: "Nuvio Add-on Manager", description: "Unified catalogs and streams from your configured add-ons.", resources: ["catalog", "meta", "stream"], types: [...types], catalogs: ["movie", "series"].map((type) => ({ type, id: "nuvio_all_" + type, name: "All " + (type === "movie" ? "Movies" : "Series") })), behaviorHints: { configurable: false, configurationRequired: false } });
       }
       const catalogMatch = path.match(/^\/catalog\/([^/]+)\/([^/]+)\.json$/);
       if (catalogMatch) return response(await aggregateCatalog(decodeURIComponent(catalogMatch[1]), request, env));
