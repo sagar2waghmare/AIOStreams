@@ -38,7 +38,7 @@ async function profileAuthorized(request, profile) {
 async function getProfile(env, id) {
   const row = await env.DB.prepare("SELECT id,name,config_json,edit_token_hash,created_at,updated_at FROM config_profiles WHERE id=?").bind(id).first();
   if (!row) return null;
-  try { return { id: row.id, name: row.name, config: JSON.parse(row.config_json), created_at: row.created_at, updated_at: row.updated_at }; } catch { return null; }
+  try { return { id: row.id, name: row.name, config: JSON.parse(row.config_json), edit_token_hash: row.edit_token_hash, created_at: row.created_at, updated_at: row.updated_at }; } catch { return null; }
 }
 async function getSources(env, profileId) {
   if (profileId) { const profile = await getProfile(env, profileId); return (profile?.config.addons ?? []).filter((source) => source.enabled === 1); }
