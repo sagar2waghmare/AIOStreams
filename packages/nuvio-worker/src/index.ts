@@ -481,7 +481,7 @@ export default {
         const type = decodeURIComponent(streamMatch[1]), id = decodeURIComponent(streamMatch[2]);
         const [sources, filters] = await Promise.all([getSources(env, profileId), getFilters(env, profileId)]);
         const results = await Promise.all(sources.map(async (source) => {
-          try { const data = await fetchJson(sourceEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); return (Array.isArray(data.streams) ? data.streams : []).filter(isPlayableStream).map((s: JsonObject) => ({ ...s, name: s.name || source.name, description: [s.description, "Source: " + source.name].filter(Boolean).join("\n") })); } catch { return []; }
+          try { const data = await fetchJson(sourceRequestEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json", request)); return (Array.isArray(data.streams) ? data.streams : []).filter(isPlayableStream).map((s: JsonObject) => ({ ...s, name: s.name || source.name, description: [s.description, "Source: " + source.name].filter(Boolean).join("\n") })); } catch { return []; }
         }));
         const streams = deduplicateStreams(results.flat().filter((s) => !isBlocked(s, filters))).map((s) => ({ ...s, _score: scoreStream(s, filters) })).sort((a, b) => b._score - a._score).map(({ _score, ...s }) => s);
         return response({ streams });
