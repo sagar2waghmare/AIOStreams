@@ -4,7 +4,8 @@ A Cloudflare Workers-compatible Stremio/Nuvio protocol gateway. It is intentiona
 
 ## What is implemented
 
-- Nuvio/Stremio-style `/manifest.json`, `/catalog`, `/meta`, and `/stream` endpoints. The deployed Worker is `https://nuvio-addon-manager.smart-upload-stream.workers.dev`.
+- Nuvio/Stremio-style `/manifest.json`, `/catalog`, `/meta`, `/stream`, and `/subtitles` endpoints.
+- Nuvio catalog extras (such as search and skip) advertised as object descriptors and forwarded using Nuvio's extra path segment. The deployed Worker is `https://nuvio-addon-manager.smart-upload-stream.workers.dev`.
 - Aggregated movie and series catalogs from enabled add-on sources.
 - Add-on source and filter management endpoints protected by `ADMIN_TOKEN`.
 - Editable catalog filters (genres, title words, and year range).
@@ -39,6 +40,7 @@ The build command compiles `src/index.ts` into the deployable `worker.js` module
 - `GET /catalog/:type/:id.json`
 - `GET /meta/:type/:id.json`
 - `GET /stream/:type/:id.json`
+- `GET /subtitles/:type/:id.json` and the optional Nuvio extra path segment
 - `GET /api/addons`, `POST /api/addons`, `PATCH /api/addons/:id`, `DELETE /api/addons/:id`
 - `GET /api/filters`, `PUT /api/filters`
 
@@ -46,4 +48,4 @@ Management API requests require `Authorization: Bearer <ADMIN_TOKEN>`.
 
 ## Important
 
-This is the first adapter implementation, not a claim that the full AIOStreams Node server has been ported. Add-on compatibility varies; validate against the Nuvio Android TV client and real upstream add-ons before public deployment. Add-on URLs are restricted to HTTPS and obvious local/private hostnames, but hostname-based checks alone do not fully prevent DNS rebinding. A production deployment should add network egress controls and rate limiting.
+This is a standalone adapter implementation, not a claim that the full AIOStreams Node server has been ported. Add-on compatibility varies; validate against the Nuvio Android TV client and real upstream add-ons before public deployment. Add-on URLs are restricted to HTTPS and obvious local/private hostnames, but hostname-based checks alone do not fully prevent DNS rebinding. A production deployment should add network egress controls and rate limiting.
