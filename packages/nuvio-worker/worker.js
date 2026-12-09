@@ -4985,6 +4985,13 @@ function sourceEndpoint(source, path) {
   original.searchParams.forEach((value, key) => target.searchParams.set(key, value));
   return target.toString();
 }
+function sourceRequestEndpoint(source, path, request) {
+  const target = new URL(sourceEndpoint(source, path));
+  new URL(request.url).searchParams.forEach((value, key) => {
+    if (!target.searchParams.has(key)) target.searchParams.set(key, value);
+  });
+  return target.toString();
+}
 var releaseParseCache = /* @__PURE__ */ new Map();
 function parseReleaseTitle(title) {
   const cached = releaseParseCache.get(title);
@@ -5413,7 +5420,7 @@ var index_default = {
         const type = decodeURIComponent(diagnosticMatch[1]), id = decodeURIComponent(diagnosticMatch[2]);
         const [sources, filters] = await Promise.all([getSources(env, profileId), getFilters(env, profileId)]);
         const checks = await Promise.all(sources.map(async (source) => {
-          const endpoint = sourceEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json");
+          const endpoint = sourceRequestEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json", request);
           try {
             const data = await fetchJson(endpoint);
             const raw = Array.isArray(data.streams) ? data.streams : [];
@@ -5432,7 +5439,7 @@ var index_default = {
         const [sources, filters] = await Promise.all([getSources(env, profileId), getFilters(env, profileId)]);
         const results = await Promise.all(sources.map(async (source) => {
           try {
-            const data = await fetchJson(sourceEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json"));
+            const data = await fetchJson(sourceRequestEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json", request));
             return (Array.isArray(data.streams) ? data.streams : []).filter(isPlayableStream).map((s) => ({ ...s, name: s.name || source.name, description: [s.description, "Source: " + source.name].filter(Boolean).join("\n") }));
           } catch {
             return [];
