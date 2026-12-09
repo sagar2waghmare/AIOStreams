@@ -42,6 +42,7 @@ function defaultFilters() {
     preferredSources: [],
     preferredAudio: [],
     preferredVisualTags: [],
+    preferredCodecs: [],
     blockedReleaseTypes: [],
     minimumSeeders: 0,
     qualityWeights: { "4K": 40, "2160p": 40, "1080p": 30, "720p": 20, "480p": 10 },
@@ -557,6 +558,28 @@ test("provider redirects preserve Stremio request headers", async () => {
     assert.equal(calls[0].headers.get("user-agent"), "Stremio/4.4.168");
     assert.equal(calls[0].headers.get("accept-language"), "en-US,en;q=0.9");
     assert.equal(calls[1].url, "https://cdn.example/streams.json");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+test("preferred codecs can reorder otherwise equal releases", async () => {
+  const config = {
+    addons: [{ id: "source", name: "Source", manifest_url: "https://source.example/manifest.json", enabled: 1 }],
+    filters: { ...defaultFilters(), preferredCodecs: ["HEVC"] },
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    streams: [
+      { name: "Movie 2024 1080p WEB-DL x264", url: "https://media.example/x264.mkv" },
+      { name: "Movie 2024 1080p WEB-DL HEVC", url: "https://media.example/hevc.mkv" },
+    ],
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/stream/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    const { streams } = await result.json();
+    assert.equal(streams[0].url, "https://media.example/hevc.mkv");
   } finally {
     globalThis.fetch = originalFetch;
   }
