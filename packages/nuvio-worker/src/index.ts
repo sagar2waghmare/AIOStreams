@@ -13,14 +13,25 @@ function safeManifestUrl(input: string): URL {
   const url = new URL(input);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("Use an HTTPS manifest URL without embedded credentials.");
   const host = url.hostname.toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host === "127.0.0.1" || host === "::1" || /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host)) throw new Error("Local and private network addresses are not allowed.");
+  if (host.startsWith("[") || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)) throw new Error("Use a public DNS hostname, not an IP address.");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || /^10\\./.test(host) || /^192\\.168\\./.test(host) || /^169\\.254\\./.test(host) || /^172\\.(1[6-9]|2\\d|3[01])\\./.test(host) || host === "0.0.0.0") throw new Error("Local and private network addresses are not allowed.");
   return url;
 }
 function addonBase(manifestUrl: string): string { const u = new URL(manifestUrl); u.search = ""; u.hash = ""; u.pathname = u.pathname.replace(/\/manifest\.json\/?$/i, "").replace(/\/+$/, "") + "/"; return u.toString(); }
 async function fetchJson(url: string): Promise<JsonObject> {
-  const res = await fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000), redirect: "error" });
-  if (!res.ok) throw new Error("Upstream returned HTTP " + res.status);
-  const data = await res.json(); if (!data || typeof data !== "object") throw new Error("Upstream returned invalid JSON."); return data as JsonObject;
+  let current = safeManifestUrl(url);
+  for (let redirects = 0; redirects <= 3; redirects++) {
+    const res = await fetch(current, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000), redirect: "manual" });
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const location = res.headers.get("location");
+      if (!location) throw new Error("Upstream redirect did not include a location.");
+      current = safeManifestUrl(new URL(location, current).toString());
+      continue;
+    }
+    if (!res.ok) throw new Error("Upstream returned HTTP " + res.status);
+    const data = await res.json(); if (!data || typeof data !== "object") throw new Error("Upstream returned invalid JSON."); return data as JsonObject;
+  }
+  throw new Error("Upstream returned too many redirects.");
 }
 async function getSources(env: Env): Promise<Source[]> { const result = await env.DB.prepare("SELECT id,name,manifest_url,enabled FROM addon_sources WHERE enabled=1 ORDER BY name").all<Source>(); return result.results ?? []; }
 async function getFilters(env: Env): Promise<Filters> {
