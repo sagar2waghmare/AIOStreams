@@ -55,5 +55,5 @@ jobs:
           assert.ok(manifest.resources.includes("stream"));
           assert.ok(manifest.catalogs.some((catalog) => catalog.type === "movie"));
           assert.ok(manifest.catalogs.some((catalog) => catalog.type === "series"));
-          console.log("Latest parser, metadata and ranking deployment smoke checks passed.");
+          console.log("Latest editable-filter deployment smoke checks passed.");
           NODE
