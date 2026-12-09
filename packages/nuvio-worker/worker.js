@@ -179,12 +179,12 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS", "access-control-allow-headers": "content-type,authorization" } });
     if (path === "/" || path === "/dashboard") return new Response(DASHBOARD, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (path === "/health") {
-      const sources = await getSources(env);
+      const sources = await getSources(env, profileId);
       const checks = await Promise.all(sources.map(async (source) => {
-        try { const manifest = await sourceManifest(source); return { ok: true, catalogs: Array.isArray(manifest.catalogs) ? manifest.catalogs.length : 0 }; }
-        catch (error) { return { ok: false, catalogs: 0, error: error instanceof Error ? error.message : "Upstream request failed" }; }
+        try { const manifest = await sourceManifest(source); return { ok: true, name: source.name, catalogs: Array.isArray(manifest.catalogs) ? manifest.catalogs.length : 0 }; }
+        catch (error) { return { ok: false, name: source.name, catalogs: 0, error: error instanceof Error ? error.message : "Upstream request failed" }; }
       }));
-      return response({ ok: true, service: "nuvio-addon-manager", configuredSources: sources.length, reachableSources: checks.filter((check) => check.ok).length, failures: checks.filter((check) => !check.ok).map((check) => check.error) });
+      return response({ ok: true, service: "nuvio-addon-manager", configuredSources: sources.length, reachableSources: checks.filter((check) => check.ok).length, sources: checks });
     }
     if (path.startsWith("/api/")) {
       if (!authorized(request, env) && !path.startsWith("/api/profiles")) return error("Unauthorized", 401);
