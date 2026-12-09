@@ -68,10 +68,10 @@ async function aggregateCatalog(type: string, req: Request, env: Env, extraSegme
   const tasks = [];
   for (const item of manifests) {
     if (!item) continue;
-    for (const catalog of (item.manifest.catalogs ?? []).filter((c) => c.type === type)) {
+    for (const catalog of (item.manifest.catalogs ?? []).filter((c: JsonObject) => c.type === type)) {
       const supported = new Set([
-        ...(Array.isArray(catalog.extra) ? catalog.extra.map((v) => typeof v === "string" ? v : v?.name).filter((v) => typeof v === "string") : []),
-        ...(Array.isArray(catalog.extraSupported) ? catalog.extraSupported.filter((v) => typeof v === "string") : [])
+        ...(Array.isArray(catalog.extra) ? catalog.extra.map((v: unknown) => typeof v === "string" ? v : (v as JsonObject)?.name).filter((v: unknown): v is string => typeof v === "string") : []),
+        ...(Array.isArray(catalog.extraSupported) ? catalog.extraSupported.filter((v: unknown): v is string => typeof v === "string") : [])
       ]);
       const forwarded = new URLSearchParams();
       requested.forEach((value, key) => { if (supported.has(key)) forwarded.set(key, value); });
@@ -139,7 +139,7 @@ export default {
         const manifests = await Promise.all(sources.map((s) => sourceManifest(s).catch(() => null)));
         const types = new Set(["movie", "series"]); for (const manifest of manifests) for (const t of (manifest?.types ?? [])) types.add(t);
         const catalogs = ["movie", "series"].map((type) => {
-          const extras = new Map();
+          const extras = new Map<string, JsonObject>();
           for (const manifest of manifests) for (const catalog of (manifest?.catalogs ?? []).filter((c) => c.type === type)) {
             for (const extra of (Array.isArray(catalog.extra) ? catalog.extra : [])) {
               const name = typeof extra === "string" ? extra : extra?.name;
