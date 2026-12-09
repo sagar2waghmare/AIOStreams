@@ -8,9 +8,10 @@ A Cloudflare Workers-compatible Stremio/Nuvio protocol gateway. It is intentiona
 - Nuvio catalog extras (such as search and skip) advertised as object descriptors and forwarded using Nuvio's extra path segment. The deployed Worker is `https://nuvio-addon-manager.smart-upload-stream.workers.dev`.
 - Aggregated movie and series catalogs from enabled add-on sources.
 - Add-on source and filter management endpoints protected by `ADMIN_TOKEN`.
-- Editable catalog filters (genres, title words, and year range).
+- Dashboard controls for blocked stream words, minimum quality, preferred languages/sources, cached bonus, catalog genres/title words/year range, and advanced quality weights.
 - Editable stream exclusions and preference-based ranking, with no paid AI service.
-- Preservation of query-string credentials on source manifest URLs.
+- Preservation of query-string configuration on source manifest URLs.
+- A `/health` check that reports configured/reachable source counts and sanitized upstream errors.
 - D1 schema in `schema.sql`.
 
 ## Cloudflare resources
