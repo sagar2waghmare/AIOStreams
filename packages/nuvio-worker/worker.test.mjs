@@ -149,3 +149,35 @@ test("metadata merges primary values with missing fields from fallback providers
     globalThis.fetch = originalFetch;
   }
 });
+test("catalog duplicates are merged instead of losing fallback provider fields", async () => {
+  const config = {
+    addons: [
+      { id: "primary", name: "Primary", manifest_url: "https://primary.example/manifest.json", enabled: 1 },
+      { id: "fallback", name: "Fallback", manifest_url: "https://fallback.example/manifest.json", enabled: 1 },
+    ],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    const payload = url.endsWith("/manifest.json")
+      ? { catalogs: [{ type: "movie", id: "popular", extra: [] }] }
+      : url.includes("primary.example")
+        ? { metas: [{ id: "tt7654321", name: "Primary title", genres: ["Action"] }] }
+        : { metas: [{ id: "tt7654321", name: "Fallback title", description: "Fallback summary", genres: ["Drama"] }] };
+    return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/catalog/movie/nuvio_all_movie.json`);
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    const { metas } = await result.json();
+    assert.equal(metas.length, 1);
+    assert.equal(metas[0].name, "Primary title");
+    assert.equal(metas[0].description, "Fallback summary");
+    assert.deepEqual(metas[0].genres, ["Action", "Drama"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
