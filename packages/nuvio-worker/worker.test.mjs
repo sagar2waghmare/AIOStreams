@@ -618,3 +618,30 @@ test("subtitle aggregation merges duplicate resolvers and preserves alternate su
     globalThis.fetch = originalFetch;
   }
 });
+test("configured add-on query parameters survive stream endpoint construction", async () => {
+  const config = {
+    addons: [{ id: "source", name: "Configured source", manifest_url: "https://source.example/addon/manifest.json?token=secret-value&profile=custom", enabled: 1 }],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  let requestedUrl = "";
+  globalThis.fetch = async (input) => {
+    requestedUrl = String(input);
+    return new Response(JSON.stringify({ streams: [{ name: "1080p WEB-DL", url: "https://media.example/video.mkv" }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/stream/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    const parsed = new URL(requestedUrl);
+    assert.equal(parsed.searchParams.get("token"), "secret-value");
+    assert.equal(parsed.searchParams.get("profile"), "custom");
+    assert.ok(parsed.pathname.endsWith("/stream/movie/tt1234567.json"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
