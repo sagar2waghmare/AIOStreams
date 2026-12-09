@@ -157,7 +157,7 @@ export default {
         const streams = results.flat().filter((s) => !isBlocked(s, filters)).map((s) => ({ ...s, _score: scoreStream(s, filters) })).sort((a, b) => b._score - a._score).map(({ _score, ...s }) => s);
         return response({ streams });
       }
-      const metaMatch = path.match(/^\\/meta\\/([^/]+)\\/([^/]+)\\.json$/);
+      const metaMatch = path.match(/^\/meta\/([^/]+)\/([^/]+)\.json$/);
       if (metaMatch) {
         const type = decodeURIComponent(metaMatch[1]), id = decodeURIComponent(metaMatch[2]), sources = await getSources(env);
         for (const source of sources) { try { const data = await fetchJson(sourceEndpoint(source, "meta/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); if (data.meta) return response(data); } catch { /* try next source */ } }
