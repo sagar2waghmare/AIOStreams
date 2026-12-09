@@ -509,3 +509,23 @@ test("preferred audio and visual tags add editable ranking bonuses", async () =>
     globalThis.fetch = originalFetch;
   }
 });
+test("nested torrent info hashes are accepted as playable stream entries", async () => {
+  const config = {
+    addons: [{ id: "source", name: "Source", manifest_url: "https://source.example/manifest.json", enabled: 1 }],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    streams: [{ name: "Movie 2024 1080p", torrent: { infoHash: "0123456789abcdef", fileIdx: 2, seeders: 12 } }],
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/stream/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    const { streams } = await result.json();
+    assert.equal(streams.length, 1);
+    assert.equal(streams[0].torrent.infoHash, "0123456789abcdef");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
