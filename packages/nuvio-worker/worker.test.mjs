@@ -498,7 +498,7 @@ test("preferred audio and visual tags add editable ranking bonuses", async () =>
   globalThis.fetch = async () => new Response(JSON.stringify({
     streams: [
       { name: "Movie 2024 1080p WEB-DL", url: "https://media.example/basic.mkv" },
-      { name: "Movie 2024 1080p WEB-DL Dolby Vision Dolby Atmos", url: "https://media.example/premium.mkv" },
+      { name: "Movie 2024 1080p WEB-DL DV Atmos", url: "https://media.example/premium.mkv" },
     ],
   }), { status: 200, headers: { "content-type": "application/json" } });
   try {
