@@ -109,9 +109,9 @@ export default {
       const sources = await getSources(env);
       const checks = await Promise.all(sources.map(async (source) => {
         try { const manifest = await sourceManifest(source); return { ok: true, catalogs: Array.isArray(manifest.catalogs) ? manifest.catalogs.length : 0 }; }
-        catch { return { ok: false, catalogs: 0 }; }
+        catch (error) { return { ok: false, catalogs: 0, error: error instanceof Error ? error.message : "Upstream request failed" }; }
       }));
-      return response({ ok: true, service: "nuvio-addon-manager", configuredSources: sources.length, reachableSources: checks.filter((check) => check.ok).length });
+      return response({ ok: true, service: "nuvio-addon-manager", configuredSources: sources.length, reachableSources: checks.filter((check) => check.ok).length, failures: checks.filter((check) => !check.ok).map((check) => check.error) });
     }
     if (path.startsWith("/api/")) {
       if (!authorized(request, env)) return error("Unauthorized", 401);
