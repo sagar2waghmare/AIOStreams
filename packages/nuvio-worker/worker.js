@@ -5002,8 +5002,8 @@ function parseReleaseTitle(title) {
   return parsed;
 }
 function streamQuality(text) {
-  const parsedResolution = parseReleaseTitle(text).resolution;
-  const matchedQuality = parsedResolution ?? text.match(/\b(2160p|4k|1080p|720p|480p)\b/i)?.[1] ?? "SD";
+  const quickQuality = text.match(/\b(2160p|4k|1080p|720p|480p)\b/i)?.[1];
+  const matchedQuality = quickQuality ?? parseReleaseTitle(text).resolution ?? "SD";
   return matchedQuality.toLowerCase() === "4k" ? "4K" : matchedQuality.toLowerCase();
 }
 function scoreStream(stream, filters) {
