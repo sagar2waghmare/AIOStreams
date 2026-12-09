@@ -182,3 +182,36 @@ test("catalog duplicates are merged instead of losing fallback provider fields",
     globalThis.fetch = originalFetch;
   }
 });
+for (const [type, id, baseId] of [
+  ["series", "tt1234567:1:2", "tt1234567"],
+  ["series", "tvdb:12345:1:2", "tvdb:12345"],
+  ["series", "tmdb:456:1:2", "tmdb:456"],
+  ["anime", "kitsu:123:5", "kitsu:123"],
+]) {
+  test(`episode metadata falls back from ${id} to its base ID`, async () => {
+    const config = {
+      addons: [{ id: "source", name: "Source", manifest_url: "https://source.example/manifest.json", enabled: 1 }],
+      filters: defaultFilters(),
+    };
+    const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+    const originalFetch = globalThis.fetch;
+    const requestedIds = [];
+    globalThis.fetch = async (input) => {
+      const url = new URL(String(input));
+      const requested = decodeURIComponent(url.pathname.split("/").at(-1).replace(/\.json$/, ""));
+      requestedIds.push(requested);
+      const meta = requested === baseId ? { id: baseId, type, name: "Resolved series" } : null;
+      return new Response(JSON.stringify({ meta }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    try {
+      const request = new Request(`https://nuvio.test/p/${profileId}/meta/${type}/${encodeURIComponent(id)}.json`);
+      const result = await worker.fetch(request, env);
+      assert.equal(result.status, 200);
+      const { meta } = await result.json();
+      assert.equal(meta.name, "Resolved series");
+      assert.deepEqual(requestedIds, [id, baseId]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+}
