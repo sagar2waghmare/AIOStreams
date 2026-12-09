@@ -55,16 +55,23 @@ function catalogAllowed(meta, filters) {
   if (rules.maxYear !== null && year && year > rules.maxYear) return false;
   return true;
 }
-async function aggregateCatalog(type, req, env) {
+async function aggregateCatalog(type , req, env, extraSegment = "" ) {
   const sources = await getSources(env);
   const manifests = await Promise.all(sources.map(async (s) => { try { return { source: s, manifest: await sourceManifest(s) }; } catch { return null; } }));
+  const requested = new URLSearchParams(extraSegment);
   const tasks = [];
   for (const item of manifests) {
     if (!item) continue;
     for (const catalog of (item.manifest.catalogs ?? []).filter((c) => c.type === type)) {
-      const qs = queryString(req);
-      const path = "catalog/" + encodeURIComponent(type) + "/" + encodeURIComponent(catalog.id) + ".json" + (qs ? "?" + qs : "");
-      tasks.push(fetchJson(sourceEndpoint(item.source, path)).then((v) => Array.isArray(v.metas) ? v.metas : []).catch(() => []));
+      const supported = new Set([
+        ...(Array.isArray(catalog.extra) ? catalog.extra.map((v) => typeof v === "string" ? v : v?.name).filter((v) => typeof v === "string") : []),
+        ...(Array.isArray(catalog.extraSupported) ? catalog.extraSupported.filter((v) => typeof v === "string") : [])
+      ]);
+      const forwarded = new URLSearchParams();
+      requested.forEach((value, key) => { if (supported.has(key)) forwarded.set(key, value); });
+      const extraPath = forwarded.toString();
+      const endpoint = "catalog/" + encodeURIComponent(type) + "/" + encodeURIComponent(catalog.id) + (extraPath ? "/" + encodeURIComponent(extraPath) : "") + ".json";
+      tasks.push(fetchJson(sourceEndpoint(item.source, endpoint)).then((v) => Array.isArray(v.metas) ? v.metas : []).catch(() => []));
     }
   }
   const filters = await getFilters(env);
@@ -124,11 +131,22 @@ export default {
       if (path === "/manifest.json") {
         const sources = await getSources(env);
         const manifests = await Promise.all(sources.map((s) => sourceManifest(s).catch(() => null)));
-        const types = new Set(["movie", "series"]); for (const m of manifests) for (const t of (m?.types ?? [])) types.add(t);
-        return response({ id: "org.nuvio.addon-manager", version: "0.1.0", name: "Nuvio Add-on Manager", description: "Unified catalogs and streams from your configured add-ons.", resources: ["catalog", "meta", "stream"], types: [...types], catalogs: ["movie", "series"].map((type) => ({ type, id: "nuvio_all_" + type, name: "All " + (type === "movie" ? "Movies" : "Series") })), behaviorHints: { configurable: false, configurationRequired: false } });
+        const types = new Set(["movie", "series"]); for (const manifest of manifests) for (const t of (manifest?.types ?? [])) types.add(t);
+        const catalogs = ["movie", "series"].map((type) => {
+          const extras = new Map();
+          for (const manifest of manifests) for (const catalog of (manifest?.catalogs ?? []).filter((c) => c.type === type)) {
+            for (const extra of (Array.isArray(catalog.extra) ? catalog.extra : [])) {
+              const name = typeof extra === "string" ? extra : extra?.name;
+              if (typeof name === "string" && !extras.has(name)) extras.set(name, typeof extra === "string" ? { name } : extra);
+            }
+            for (const name of (Array.isArray(catalog.extraSupported) ? catalog.extraSupported : [])) if (typeof name === "string" && !extras.has(name)) extras.set(name, { name });
+          }
+          return { type, id: "nuvio_all_" + type, name: "All " + (type === "movie" ? "Movies" : "Series"), extra: [...extras.values()], pageSize: 100, showInHome: true };
+        });
+        return response({ id: "org.nuvio.addon-manager", version: "0.2.0", name: "Nuvio Add-on Manager", description: "Unified catalogs and streams from your configured add-ons.", resources: ["catalog", "meta", "stream", "subtitles"], types: [...types], catalogs, behaviorHints: { configurable: false, configurationRequired: false } });
       }
-      const catalogMatch = path.match(/^\/catalog\/([^/]+)\/([^/]+)\.json$/);
-      if (catalogMatch) return response(await aggregateCatalog(decodeURIComponent(catalogMatch[1]), request, env));
+      const catalogMatch = path.match(/^\\/catalog\\/([^/]+)\\/([^/]+?)(?:\\/([^/]+))?\\.json$/);
+      if (catalogMatch) return response(await aggregateCatalog(decodeURIComponent(catalogMatch[1]), request, env, catalogMatch[3] ? decodeURIComponent(catalogMatch[3]) : ""));
       const streamMatch = path.match(/^\/stream\/([^/]+)\/([^/]+)\.json$/);
       if (streamMatch) {
         const type = decodeURIComponent(streamMatch[1]), id = decodeURIComponent(streamMatch[2]);
@@ -139,11 +157,20 @@ export default {
         const streams = results.flat().filter((s) => !isBlocked(s, filters)).map((s) => ({ ...s, _score: scoreStream(s, filters) })).sort((a, b) => b._score - a._score).map(({ _score, ...s }) => s);
         return response({ streams });
       }
-      const metaMatch = path.match(/^\/meta\/([^/]+)\/([^/]+)\.json$/);
+      const metaMatch = path.match(/^\\/meta\\/([^/]+)\\/([^/]+)\\.json$/);
       if (metaMatch) {
         const type = decodeURIComponent(metaMatch[1]), id = decodeURIComponent(metaMatch[2]), sources = await getSources(env);
         for (const source of sources) { try { const data = await fetchJson(sourceEndpoint(source, "meta/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); if (data.meta) return response(data); } catch { /* try next source */ } }
         return response({ meta: null }, 404);
+      }
+      const subtitleMatch = path.match(/^\\/subtitles\\/([^/]+)\\/([^/]+?)(?:\\/([^/]+))?\\.json$/);
+      if (subtitleMatch) {
+        const type = decodeURIComponent(subtitleMatch[1]), id = decodeURIComponent(subtitleMatch[2]), extra = subtitleMatch[3] ? "/" + encodeURIComponent(decodeURIComponent(subtitleMatch[3])) : "";
+        const sources = await getSources(env);
+        const results = await Promise.all(sources.map(async (source) => {
+          try { const data = await fetchJson(sourceEndpoint(source, "subtitles/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + extra + ".json")); return Array.isArray(data.subtitles) ? data.subtitles : []; } catch { return []; }
+        }));
+        return response({ subtitles: results.flat() });
       }
       return error("Not found", 404);
     } catch (e) { return error(e instanceof Error ? e.message : "Unexpected error", 502); }
