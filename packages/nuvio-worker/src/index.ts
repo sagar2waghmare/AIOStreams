@@ -305,7 +305,7 @@ export default {
           const config = body.config as ProfileConfig;
           if (!config || !Array.isArray(config.addons) || !config.filters || !Array.isArray(config.filters.blockedWords) || !Object.prototype.hasOwnProperty.call(QUALITY, config.filters.minimumQuality)) return error("Invalid profile configuration.");
           if (config.addons.length > 30) return error("A profile can contain at most 30 add-ons.");
-          await Promise.all(config.addons.map(async (addon) => { if (typeof addon.name !== "string" || typeof addon.manifest_url !== "string" || ![0, 1].includes(addon.enabled)) throw new Error("Invalid add-on entry."); const manifestUrl = safeManifestUrl(addon.manifest_url).toString(); if (addon.enabled === 1) await fetchJson(manifestUrl); }));
+          await Promise.all(config.addons.map(async (addon) => { if (typeof addon.name !== "string" || typeof addon.manifest_url !== "string" || ![0, 1].includes(addon.enabled)) throw new Error("Invalid add-on entry."); safeManifestUrl(addon.manifest_url); }));
           const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0,80) : existing.name;
           await env.DB.prepare("UPDATE config_profiles SET name=?,config_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(name,JSON.stringify(config),profileApiMatch[1]).run();
           return response({ id: existing.id, name, config, installUrl: url.origin + "/p/" + existing.id + "/manifest.json" });
