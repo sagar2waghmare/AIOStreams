@@ -70,6 +70,7 @@ async function aggregateCatalog(type , req, env, extraSegment = "") {
   const sources = await getSources(env);
   const manifests = await Promise.all(sources.map(async (s) => { try { return { source: s, manifest: await sourceManifest(s) }; } catch { return null; } }));
   const requested = new URLSearchParams(extraSegment);
+  new URL(req.url).searchParams.forEach((value, key) => requested.set(key, value));
   const tasks = [];
   for (const item of manifests) {
     if (!item) continue;
@@ -81,7 +82,7 @@ async function aggregateCatalog(type , req, env, extraSegment = "") {
       const forwarded = new URLSearchParams();
       requested.forEach((value, key) => { if (supported.has(key)) forwarded.set(key, value); });
       const extraPath = forwarded.toString();
-      const endpoint = "catalog/" + encodeURIComponent(type) + "/" + encodeURIComponent(catalog.id) + (extraPath ? "/" + encodeURIComponent(extraPath) : "") + ".json";
+      const endpoint = "catalog/" + encodeURIComponent(type) + "/" + encodeURIComponent(catalog.id) + ".json" + (extraPath ? "?" + extraPath : "");
       tasks.push(fetchJson(sourceEndpoint(item.source, endpoint)).then((v) => Array.isArray(v.metas) ? v.metas : []).catch(() => []));
     }
   }
@@ -183,10 +184,10 @@ export default {
       }
       const subtitleMatch = path.match(/^\/subtitles\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (subtitleMatch) {
-        const type = decodeURIComponent(subtitleMatch[1]), id = decodeURIComponent(subtitleMatch[2]), extra = subtitleMatch[3] ? "/" + encodeURIComponent(decodeURIComponent(subtitleMatch[3])) : "";
+        const type = decodeURIComponent(subtitleMatch[1]), id = decodeURIComponent(subtitleMatch[2]), extra = subtitleMatch[3] ? "?" + new URLSearchParams(decodeURIComponent(subtitleMatch[3])).toString() : "";
         const sources = await getSources(env);
         const results = await Promise.all(sources.map(async (source) => {
-          try { const data = await fetchJson(sourceEndpoint(source, "subtitles/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + extra + ".json")); return Array.isArray(data.subtitles) ? data.subtitles : []; } catch { return []; }
+          try { const data = await fetchJson(sourceEndpoint(source, "subtitles/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json" + extra)); return Array.isArray(data.subtitles) ? data.subtitles : []; } catch { return []; }
         }));
         return response({ subtitles: results.flat() });
       }
