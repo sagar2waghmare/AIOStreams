@@ -424,3 +424,37 @@ test("seeder ranking bonus can be disabled in the saved filter profile", async (
     globalThis.fetch = originalFetch;
   }
 });
+test("episode metadata uses matching video IDs as cross-provider fallbacks", async () => {
+  const config = {
+    addons: [
+      { id: "primary", name: "Primary", manifest_url: "https://primary.example/manifest.json", enabled: 1 },
+      { id: "secondary", name: "Secondary", manifest_url: "https://secondary.example/manifest.json", enabled: 1 },
+    ],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  const requested = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    const id = decodeURIComponent(url.pathname.split("/").at(-1).replace(/\.json$/, ""));
+    requested.push(url.hostname + ":" + id);
+    const meta = url.hostname === "primary.example" && id === "tt1234567"
+      ? { id: "tt1234567", name: "Primary series", videos: [{ id: "tvdb:12345:1:2", season: 1, episode: 2 }] }
+      : url.hostname === "secondary.example" && id === "tvdb:12345:1:2"
+        ? { id: "tvdb:12345", name: "Resolved episode provider", description: "Episode metadata" }
+        : null;
+    return new Response(JSON.stringify({ meta }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/meta/series/tt1234567%3A1%3A2.json`);
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    const { meta } = await result.json();
+    assert.equal(meta.name, "Primary series");
+    assert.equal(meta.description, "Episode metadata");
+    assert.ok(requested.includes("secondary.example:tvdb:12345:1:2"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
