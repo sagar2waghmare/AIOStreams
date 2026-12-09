@@ -80,7 +80,7 @@ test("stream endpoint drops notices and keeps playable resolver entries", async 
   globalThis.fetch = async () => new Response(JSON.stringify({
     streams: [
       { name: "Click here to donate", externalUrl: "https://donate.example" },
-      { name: "1080p WEB-DL", url: "https://media.example/video.m3u8", behaviorHints: { bingeGroup: "test" } },
+      { name: "1080p WEB-DL", url: "https://media.example/video.m3u8", subtitles: [{ id: "sub-1", url: "https://media.example/subtitles.vtt", lang: "eng" }], behaviorHints: { bingeGroup: "test", proxyHeaders: { request: { Referer: "https://provider.example/" } } } },
     ],
   }), { status: 200, headers: { "content-type": "application/json" } });
   try {
@@ -90,7 +90,8 @@ test("stream endpoint drops notices and keeps playable resolver entries", async 
     const body = await result.json();
     assert.equal(body.streams.length, 1);
     assert.equal(body.streams[0].url, "https://media.example/video.m3u8");
-    assert.deepEqual(body.streams[0].behaviorHints, { bingeGroup: "test" });
+    assert.deepEqual(body.streams[0].behaviorHints, { bingeGroup: "test", proxyHeaders: { request: { Referer: "https://provider.example/" } } });
+    assert.deepEqual(body.streams[0].subtitles, [{ id: "sub-1", url: "https://media.example/subtitles.vtt", lang: "eng" }]);
   } finally {
     globalThis.fetch = originalFetch;
   }
