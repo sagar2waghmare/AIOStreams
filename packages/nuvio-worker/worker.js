@@ -145,7 +145,7 @@ export default {
         });
         return response({ id: "org.nuvio.addon-manager", version: "0.2.0", name: "Nuvio Add-on Manager", description: "Unified catalogs and streams from your configured add-ons.", resources: ["catalog", "meta", "stream", "subtitles"], types: [...types], catalogs, behaviorHints: { configurable: false, configurationRequired: false } });
       }
-      const catalogMatch = path.match(/^\\/catalog\\/([^/]+)\\/([^/]+?)(?:\\/([^/]+))?\\.json$/);
+      const catalogMatch = path.match(/^\/catalog\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (catalogMatch) return response(await aggregateCatalog(decodeURIComponent(catalogMatch[1]), request, env, catalogMatch[3] ? decodeURIComponent(catalogMatch[3]) : ""));
       const streamMatch = path.match(/^\/stream\/([^/]+)\/([^/]+)\.json$/);
       if (streamMatch) {
@@ -163,7 +163,7 @@ export default {
         for (const source of sources) { try { const data = await fetchJson(sourceEndpoint(source, "meta/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); if (data.meta) return response(data); } catch { /* try next source */ } }
         return response({ meta: null }, 404);
       }
-      const subtitleMatch = path.match(/^\\/subtitles\\/([^/]+)\\/([^/]+?)(?:\\/([^/]+))?\\.json$/);
+      const subtitleMatch = path.match(/^\/subtitles\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (subtitleMatch) {
         const type = decodeURIComponent(subtitleMatch[1]), id = decodeURIComponent(subtitleMatch[2]), extra = subtitleMatch[3] ? "/" + encodeURIComponent(decodeURIComponent(subtitleMatch[3])) : "";
         const sources = await getSources(env);
