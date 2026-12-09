@@ -280,7 +280,7 @@ export default {
       }
       const catalogMatch = path.match(/^\/catalog\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (catalogMatch) return response(await aggregateCatalog(decodeURIComponent(catalogMatch[1]), request, env, catalogMatch[3] ? decodeURIComponent(catalogMatch[3]) : "", profileId));
-      const diagnosticMatch = path.match(/^\\/diagnostics\\/stream\\/([^/]+)\\/([^/]+)\\.json$/);
+      const diagnosticMatch = path.match(/^\/diagnostics\/stream\/([^/]+)\/([^/]+)\.json$/);
       if (diagnosticMatch) {
         const type = decodeURIComponent(diagnosticMatch[1]), id = decodeURIComponent(diagnosticMatch[2]);
         const [sources, filters] = await Promise.all([getSources(env, profileId), getFilters(env, profileId)]);
