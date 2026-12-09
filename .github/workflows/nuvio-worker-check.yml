@@ -24,3 +24,4 @@ jobs:
           npx --yes --package typescript@5.9.3 tsc -p packages/nuvio-worker/tsconfig.json --outDir /tmp/nuvio-worker-build
           node --check /tmp/nuvio-worker-build/index.js
           node --check packages/nuvio-worker/worker.js
+          node --test packages/nuvio-worker/worker.test.mjs
