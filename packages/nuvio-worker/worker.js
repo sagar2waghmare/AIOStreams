@@ -5101,6 +5101,34 @@ function mergeMetadataObjects(primary, fallback) {
   }
   return merged;
 }
+function metadataAliases(metas, requestedId) {
+  const aliases = /* @__PURE__ */ new Set();
+  const add = (prefix, value) => {
+    if (typeof value !== "string" && typeof value !== "number") return;
+    const raw = String(value).trim();
+    if (!raw) return;
+    if (prefix === "imdb") {
+      const imdb = raw.replace(/^imdb:/i, "");
+      aliases.add(imdb.startsWith("tt") ? imdb : "tt" + imdb);
+    } else {
+      const normalized = raw.replace(new RegExp("^" + prefix + ":", "i"), "");
+      aliases.add(prefix + ":" + normalized);
+    }
+  };
+  for (const meta of metas) {
+    if (typeof meta.id === "string" && meta.id !== requestedId) aliases.add(meta.id);
+    const ids = isRecord(meta.ids) ? meta.ids : {};
+    const external = isRecord(meta.external_ids) ? meta.external_ids : {};
+    add("imdb", meta.imdb_id ?? meta.imdbId ?? meta.imdb ?? ids.imdb ?? ids.imdb_id ?? external.imdb_id);
+    add("tmdb", meta.tmdb_id ?? meta.tmdbId ?? meta.themoviedb_id ?? ids.tmdb ?? ids.tmdb_id ?? external.tmdb_id);
+    add("tvdb", meta.tvdb_id ?? meta.tvdbId ?? meta.thetvdb_id ?? ids.tvdb ?? ids.tvdb_id ?? external.tvdb_id);
+    add("mal", meta.mal_id ?? meta.malId ?? ids.mal ?? ids.mal_id);
+    add("anilist", meta.anilist_id ?? meta.anilistId ?? ids.anilist ?? ids.anilist_id);
+    add("kitsu", meta.kitsu_id ?? meta.kitsuId ?? ids.kitsu ?? ids.kitsu_id);
+    add("anidb", meta.anidb_id ?? meta.anidbId ?? ids.anidb ?? ids.anidb_id);
+  }
+  return [...aliases].filter((id) => id !== requestedId).slice(0, 8);
+}
 function mergeMetadataList(items) {
   if (!items.length) return null;
   return items.slice(1).reduce((merged, item) => mergeMetadataObjects(merged, item), items[0]);
@@ -5369,7 +5397,7 @@ var index_default = {
       if (metaMatch) {
         const type = decodeURIComponent(metaMatch[1]), id = decodeURIComponent(metaMatch[2]), sources = await getSources(env, profileId);
         const lookupIds = metadataLookupIds(type, id);
-        const candidates = await Promise.all(sources.map(async (source) => {
+        const firstPass = await Promise.all(sources.map(async (source) => {
           for (const lookupId of lookupIds) {
             try {
               const data = await fetchJson(sourceEndpoint(source, "meta/" + encodeURIComponent(type) + "/" + encodeURIComponent(lookupId) + ".json"));
@@ -5379,7 +5407,20 @@ var index_default = {
           }
           return null;
         }));
-        const meta = mergeMetadataList(candidates.filter((item) => item !== null));
+        const foundMetas = firstPass.filter((item) => item !== null);
+        const aliases = metadataAliases(foundMetas, id).filter((alias) => !lookupIds.includes(alias));
+        const fallbackPass = aliases.length ? await Promise.all(sources.map(async (source, index) => {
+          if (firstPass[index]) return null;
+          for (const alias of aliases) {
+            try {
+              const data = await fetchJson(sourceEndpoint(source, "meta/" + encodeURIComponent(type) + "/" + encodeURIComponent(alias) + ".json"));
+              if (isRecord(data.meta)) return data.meta;
+            } catch {
+            }
+          }
+          return null;
+        })) : [];
+        const meta = mergeMetadataList([...foundMetas, ...fallbackPass.filter((item) => item !== null)]);
         return meta ? response({ meta }) : response({ meta: null }, 404);
       }
       const subtitleMatch = path.match(/^\/subtitles\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
