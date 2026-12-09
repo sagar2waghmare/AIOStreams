@@ -42,6 +42,7 @@ function defaultFilters() {
     preferredSources: [],
     qualityWeights: { "4K": 40, "2160p": 40, "1080p": 30, "720p": 20, "480p": 10 },
     cachedBonus: 15,
+    seedersBonus: 3,
     catalogFilters: { blockedGenres: [], includeGenres: [], blockedWords: [], minYear: null, maxYear: null },
   };
 }
