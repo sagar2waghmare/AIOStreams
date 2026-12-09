@@ -324,6 +324,24 @@ export default {
       }
       const catalogMatch = path.match(/^\/catalog\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (catalogMatch) return response(await aggregateCatalog(decodeURIComponent(catalogMatch[1]), request, env, catalogMatch[3] ? decodeURIComponent(catalogMatch[3]) : "", profileId));
+      const diagnosticMatch = path.match(/^\/diagnostics\/stream\/([^/]+)\/([^/]+)\.json$/);
+      if (diagnosticMatch) {
+        const type = decodeURIComponent(diagnosticMatch[1]), id = decodeURIComponent(diagnosticMatch[2]);
+        const [sources, filters] = await Promise.all([getSources(env, profileId), getFilters(env, profileId)]);
+        const checks = await Promise.all(sources.map(async (source) => {
+          const endpoint = sourceEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json");
+          try {
+            const data = await fetchJson(endpoint);
+            const raw = Array.isArray(data.streams) ? data.streams : [];
+            const playable = raw.filter(isPlayableStream);
+            const accepted = playable.filter((s) => !isBlocked(s, filters));
+            return { source: source.name, status: "ok", returned: raw.length, playable: playable.length, afterFilters: accepted.length, samples: playable.slice(0, 3).map((s) => ({ name: s.name || source.name, title: s.title || "", hasUrl: typeof s.url === "string", hasInfoHash: typeof s.infoHash === "string" })) };
+          } catch (e) {
+            return { source: source.name, status: "error", error: e instanceof Error ? e.message : "Request failed" };
+          }
+        }));
+        return response({ type, id, sources: checks });
+      }
       const streamMatch = path.match(/^\/stream\/([^/]+)\/([^/]+)\.json$/);
       if (streamMatch) {
         const type = decodeURIComponent(streamMatch[1]), id = decodeURIComponent(streamMatch[2]);
