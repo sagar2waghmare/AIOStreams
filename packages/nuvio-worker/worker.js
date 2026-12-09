@@ -87,7 +87,7 @@ function metadataLookupIds(type, id) {
   if (type === "series" || type.startsWith("anime")) {
     const seriesEpisodeId = id.match(/^(.*):([0-9]+):([0-9]+)$/);
     const animeEpisodeId = type.startsWith("anime") ? id.match(/^(.*):([0-9]+)$/) : null;
-    const baseId = seriesEpisodeId?.[1] ?? animeEpisodeId?.[1];
+    const baseId = type.startsWith("anime") ? (animeEpisodeId?.[1] ?? seriesEpisodeId?.[1]) : seriesEpisodeId?.[1];
     if (baseId) ids.push(baseId);
   }
   return ids;
