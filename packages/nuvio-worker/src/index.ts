@@ -60,6 +60,7 @@ async function getFilters(env: Env, profileId?: string): Promise<Filters> {
 }
 async function sourceManifest(source: Source): Promise<JsonObject> { return fetchJson(source.manifest_url); }
 function sourceEndpoint(source: Source, path: string): string { const target = new URL(path.replace(/^\/+/, ""), addonBase(source.manifest_url)); const original = new URL(source.manifest_url); original.searchParams.forEach((value, key) => target.searchParams.set(key, value)); return target.toString(); }
+function sourceRequestEndpoint(source: Source, path: string, request: Request): string { const target = new URL(sourceEndpoint(source, path)); new URL(request.url).searchParams.forEach((value, key) => { if (!target.searchParams.has(key)) target.searchParams.set(key, value); }); return target.toString(); }
 function queryString(req: Request): string { return new URL(req.url).searchParams.toString(); }
 const releaseParseCache = new Map<string, ReturnType<typeof parseTorrentTitle>>();
 function parseReleaseTitle(title: string): ReturnType<typeof parseTorrentTitle> {
@@ -462,7 +463,7 @@ export default {
         const type = decodeURIComponent(diagnosticMatch[1]), id = decodeURIComponent(diagnosticMatch[2]);
         const [sources, filters] = await Promise.all([getSources(env, profileId), getFilters(env, profileId)]);
         const checks = await Promise.all(sources.map(async (source) => {
-          const endpoint = sourceEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json");
+          const endpoint = sourceRequestEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json", request);
           try {
             const data = await fetchJson(endpoint);
             const raw = Array.isArray(data.streams) ? data.streams : [];
