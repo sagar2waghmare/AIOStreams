@@ -303,6 +303,6 @@ export default {
         return response({ subtitles: results.flat() });
       }
       return error("Not found", 404);
-    } catch (e) { return error(e instanceof Error ? e.message : "Unexpected error", 502); }
+    } catch (e) { const message = e instanceof Error ? e.message : "Unexpected error"; return url.searchParams.get("debug") === "1" ? response({ debugError: message }) : error(message, 502); }
   },
 };
