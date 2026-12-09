@@ -61,7 +61,7 @@ function catalogAllowed(meta: JsonObject, filters: Filters): boolean {
   if (rules.maxYear !== null && year && year > rules.maxYear) return false;
   return true;
 }
-async function aggregateCatalog(type: string, req: Request, env: Env, extraSegment = ""): Promise<JsonObject> ) {
+async function aggregateCatalog(type: string, req: Request, env: Env, extraSegment = ""): Promise<JsonObject> {
   const sources = await getSources(env);
   const manifests = await Promise.all(sources.map(async (s) => { try { return { source: s, manifest: await sourceManifest(s) }; } catch { return null; } }));
   const requested = new URLSearchParams(extraSegment);
