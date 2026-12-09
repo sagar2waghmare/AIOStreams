@@ -99,7 +99,7 @@ async function aggregateCatalog(type , req, env, extraSegment = "") {
   const filters = await getFilters(env, profileId);
   return { metas: uniqueMetas((await Promise.all(tasks)).flat()).filter((meta) => catalogAllowed(meta, filters)) };
 }
-const DASHBOARD = <!doctype html>
+const DASHBOARD = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10131b"><title>Nuvio Add-on Manager</title>
 <style>
 :root{color-scheme:dark;--bg:#0c0f16;--panel:#141a25;--panel2:#1a2230;--line:#283244;--muted:#9aa8bd;--text:#edf2fa;--blue:#6385f5;--green:#36c99a;--red:#e26b78;font:14px Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -159,7 +159,7 @@ $('deleteProfile').onclick=async()=>{if(!confirm('Delete this profile? Its insta
 async function init(){ $('adminToken').value=token();if(!token()){goto('account');$('connectionStatus').textContent='Paste your dashboard token to connect.';return}try{await loadProfiles();$('connectionStatus').textContent='Connected.';goto('overview')}catch(e){goto('account');$('connectionStatus').textContent=e.message}}
 init();
 })();
-</script></body></html>;
+</script></body></html>`;
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
