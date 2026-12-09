@@ -79,15 +79,15 @@ function isBlocked(stream, filters) {
   const quality = matchedQuality.toLowerCase() === "4k" ? "4K" : matchedQuality.toLowerCase();
   return (QUALITY[quality] ?? 0) < (QUALITY[filters.minimumQuality] ?? 0);
 }
-function isRecord(value: unknown): value is JsonObject {
+function isRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
-function mergeMetadataObjects(primary: JsonObject, fallback: JsonObject): JsonObject {
-  const merged: JsonObject = { ...fallback, ...primary };
+function mergeMetadataObjects(primary, fallback) {
+  const merged = { ...fallback, ...primary };
   for (const [key, fallbackValue] of Object.entries(fallback)) {
     const primaryValue = primary[key];
     if (key === "videos" && Array.isArray(primaryValue) && Array.isArray(fallbackValue)) {
-      const videos = new Map<string, JsonObject>();
+      const videos = new Map();
       for (const video of [...primaryValue, ...fallbackValue]) {
         if (!isRecord(video)) continue;
         const videoKey = String(video.id ?? String(video.season ?? "") + ":" + String(video.episode ?? "") + ":" + String(video.title ?? ""));
@@ -96,7 +96,7 @@ function mergeMetadataObjects(primary: JsonObject, fallback: JsonObject): JsonOb
       }
       merged.videos = [...videos.values()];
     } else if (Array.isArray(primaryValue) && Array.isArray(fallbackValue)) {
-      const values = new Map<string, unknown>();
+      const values = new Map();
       for (const value of [...primaryValue, ...fallbackValue]) {
         const valueKey = isRecord(value) ? String(value.id ?? value.name ?? JSON.stringify(value)) : String(value);
         if (!values.has(valueKey)) values.set(valueKey, value);
@@ -110,7 +110,7 @@ function mergeMetadataObjects(primary: JsonObject, fallback: JsonObject): JsonOb
   }
   return merged;
 }
-function mergeMetadataList(items: JsonObject[]): JsonObject | null {
+function mergeMetadataList(items) {
   if (!items.length) return null;
   return items.slice(1).reduce((merged, item) => mergeMetadataObjects(merged, item), items[0]);
 }
