@@ -55,5 +55,11 @@ jobs:
           assert.ok(manifest.resources.includes("stream"));
           assert.ok(manifest.catalogs.some((catalog) => catalog.type === "movie"));
           assert.ok(manifest.catalogs.some((catalog) => catalog.type === "series"));
-          console.log("Latest minimum-seeder deployment smoke checks passed.");
+          const dashboardResponse = await fetch(base + "/dashboard");
+          assert.equal(dashboardResponse.status, 200, "dashboard must return HTTP 200");
+          const dashboard = await dashboardResponse.text();
+          for (const field of ["minimumSeeders", "blockedReleaseTypes", "preferredAudio", "preferredVisualTags", "seedersBonus"]) {
+            assert.ok(dashboard.includes(field), "dashboard must expose " + field);
+          }
+          console.log("Worker health, manifest, and editable dashboard smoke checks passed.");
           NODE
