@@ -62,6 +62,14 @@ function scoreStream(stream, filters) {
   if (filters.preferredSources?.some((v) => text.includes(v.toLowerCase()))) score += 15;
   return score;
 }
+function isPlayableStream(stream) {
+  if (!stream || typeof stream !== "object" || Array.isArray(stream)) return false;
+  // Stremio add-ons sometimes put human-readable status/donation notices in
+  // the streams array. They are not playable unless they carry a resolver.
+  return ["url", "infoHash", "ytId", "externalUrl"].some((key) =>
+    typeof stream[key] === "string" && stream[key].trim().length > 0
+  );
+}
 function isBlocked(stream, filters) {
   const text = [stream.name, stream.title, stream.description].filter(Boolean).join(" ").toLowerCase();
   if ((filters.blockedWords ?? []).some((word) => word && text.includes(word.toLowerCase()))) return true;
@@ -275,7 +283,7 @@ export default {
         const type = decodeURIComponent(streamMatch[1]), id = decodeURIComponent(streamMatch[2]);
         const [sources, filters] = await Promise.all([getSources(env, profileId), getFilters(env, profileId)]);
         const results = await Promise.all(sources.map(async (source) => {
-          try { const data = await fetchJson(sourceEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); return (Array.isArray(data.streams) ? data.streams : []).map((s) => ({ ...s, name: s.name || source.name, description: [s.description, "Source: " + source.name].filter(Boolean).join("\n") })); } catch { return []; }
+          try { const data = await fetchJson(sourceEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); return (Array.isArray(data.streams) ? data.streams : []).filter(isPlayableStream).map((s) => ({ ...s, name: s.name || source.name, description: [s.description, "Source: " + source.name].filter(Boolean).join("\n") })); } catch { return []; }
         }));
         const streams = results.flat().filter((s) => !isBlocked(s, filters)).map((s) => ({ ...s, _score: scoreStream(s, filters) })).sort((a, b) => b._score - a._score).map(({ _score, ...s }) => s);
         return response({ streams });
