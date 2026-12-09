@@ -19,4 +19,6 @@ jobs:
         with:
           node-version: 24
       - name: Type-check Worker
-        run: npx --yes --package typescript@5.9.3 tsc --noEmit -p packages/nuvio-worker/tsconfig.json
+        run: |
+          npx --yes --package typescript@5.9.3 tsc --noEmit -p packages/nuvio-worker/tsconfig.json
+          node --check packages/nuvio-worker/worker.js
