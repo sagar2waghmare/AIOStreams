@@ -66,7 +66,7 @@ function isPlayableStream(stream) {
   if (!stream || typeof stream !== "object" || Array.isArray(stream)) return false;
   const text = [stream.name, stream.title, stream.description].filter(Boolean).join(" ").toLowerCase();
   // Some add-ons encode donation/support notices as externalUrl entries.
-  if (/donat|support the project|join (our |the )?discord|no streams found|click here to donate|latest updates.*support/i.test(text)) return false;
+  if (/donat|support the project|join (our |the )?discord|no streams found|click here to donate|latest updates.*support|rate.?limit exceeded|too many requests|temporarily unavailable|service unavailable|upstream error|failed to fetch|request failed/i.test(text)) return false;
   // A playable entry must have a media resolver, or a non-notice external link.
   return ["url", "infoHash", "ytId", "externalUrl"].some((key) =>
     typeof stream[key] === "string" && stream[key].trim().length > 0
