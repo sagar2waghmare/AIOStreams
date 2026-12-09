@@ -474,6 +474,7 @@ test("minimum seeders and blocked release tags filter streams", async () => {
       { name: "Movie 2024 1080p WEB-DL", url: "https://media.example/low.mkv", torrent: { seeders: 2 } },
       { name: "Movie 2024 1080p WEB-DL", url: "https://media.example/high.mkv", torrent: { seeders: 100 } },
       { name: "Movie 2024 1080p CAM", url: "https://media.example/cam.mkv", torrent: { seeders: 1000 } },
+      { name: "Movie 2024 1080p WEB-DL", url: "https://media.example/unknown.mkv", torrent: { seeders: "unknown" } },
     ],
   }), { status: 200, headers: { "content-type": "application/json" } });
   try {
