@@ -267,3 +267,54 @@ test("stream dedup merges exact resolver duplicates but keeps alternate playback
     globalThis.fetch = originalFetch;
   }
 });
+test("provider failures do not discard successful streams from other add-ons", async () => {
+  const config = {
+    addons: [
+      { id: "limited", name: "Rate-limited", manifest_url: "https://limited.example/manifest.json", enabled: 1 },
+      { id: "healthy", name: "Healthy", manifest_url: "https://healthy.example/manifest.json", enabled: 1 },
+    ],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    if (String(input).includes("limited.example")) {
+      return new Response(JSON.stringify({ error: "rate limited" }), { status: 429 });
+    }
+    return new Response(JSON.stringify({ streams: [{ name: "1080p WEB-DL", url: "https://healthy.example/video.m3u8" }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/stream/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    const { streams } = await result.json();
+    assert.equal(streams.length, 1);
+    assert.equal(streams[0].url, "https://healthy.example/video.m3u8");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("empty provider responses produce a valid empty stream list", async () => {
+  const config = {
+    addons: [{ id: "empty", name: "Empty", manifest_url: "https://empty.example/manifest.json", enabled: 1 }],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ streams: [] }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/stream/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    assert.deepEqual((await result.json()).streams, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
