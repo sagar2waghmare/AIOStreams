@@ -46,15 +46,15 @@ function defaultFilters() {
   };
 }
 
-test("saving a profile does not fetch disabled add-ons", async () => {
+test("saving a profile does not depend on upstream add-on availability", async () => {
   let updated = false;
   const config = {
-    addons: [{ id: "offline", name: "Offline source", manifest_url: "https://offline.example/manifest.json", enabled: 0 }],
+    addons: [{ id: "offline", name: "Offline source", manifest_url: "https://offline.example/manifest.json", enabled: 1 }],
     filters: defaultFilters(),
   };
   const env = { DB: makeDb({ name: "Test profile", config }, () => { updated = true; }), ADMIN_TOKEN: "unused" };
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => { throw new Error("disabled add-on must not be contacted"); };
+  globalThis.fetch = async () => { throw new Error("profile save must not contact upstream add-ons"); };
   try {
     const request = new Request(`https://nuvio.test/api/profiles/${profileId}`, {
       method: "PUT",
