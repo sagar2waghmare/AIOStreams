@@ -85,8 +85,10 @@ function isRecord(value) {
 function metadataLookupIds(type, id) {
   const ids = [id];
   if (type === "series" || type.startsWith("anime")) {
-    const episodeId = id.match(/^(.*):([0-9]+):([0-9]+)$/);
-    if (episodeId?.[1]) ids.push(episodeId[1]);
+    const seriesEpisodeId = id.match(/^(.*):([0-9]+):([0-9]+)$/);
+    const animeEpisodeId = type.startsWith("anime") ? id.match(/^(.*):([0-9]+)$/) : null;
+    const baseId = seriesEpisodeId?.[1] ?? animeEpisodeId?.[1];
+    if (baseId) ids.push(baseId);
   }
   return ids;
 }
