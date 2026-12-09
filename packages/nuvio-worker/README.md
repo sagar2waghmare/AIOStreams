@@ -11,9 +11,12 @@ A Cloudflare Workers-compatible Stremio/Nuvio protocol gateway. It is intentiona
 - A multi-section AIOStreams-inspired dashboard for add-ons, catalog rules, stream exclusions, ranking weights, and installation.
 - Isolated configuration profiles, each with a private edit key and its own Nuvio installation URL (`/p/{profileId}/manifest.json`).
 - Self-service profile creation with hashed edit-key storage and per-IP hourly creation limits.
-- Editable stream exclusions and preference-based ranking, with no paid AI service.
+- Editable stream exclusions and preference-based ranking, using the original AIOStreams release-title parser for resolution detection.
+- Multi-provider metadata merging, including episode-ID fallback for IMDb, TVDB, TMDB, and common anime ID forms.
+- Catalog metadata merging and safe duplicate-resolver removal while preserving alternate playback URLs.
+- Playback stream pass-through that preserves provider headers, behavior hints, and subtitle entries.
 - Preservation of query-string configuration on source manifest URLs.
-- A `/health` check that reports configured/reachable source counts and sanitized upstream errors.
+- A basic `/health` endpoint and per-source stream diagnostics at `/diagnostics/stream/:type/:id.json`.
 - D1 schema in `schema.sql`.
 
 ## Cloudflare resources
@@ -35,7 +38,7 @@ pnpm --filter @aiostreams/nuvio-worker typecheck
 pnpm --filter @aiostreams/nuvio-worker build
 ```
 
-The build command compiles `src/index.ts` into the deployable `worker.js` module.
+The build command bundles `src/index.ts` and `@aiostreams/release-parser` into the deployable `worker.js` module.
 
 ## API
 
@@ -52,4 +55,4 @@ Profile management requests require `Authorization: Bearer <profile-edit-key>`. 
 
 ## Important
 
-This is a standalone adapter implementation, not a claim that the full AIOStreams Node server has been ported. Add-on compatibility varies; validate against the Nuvio Android TV client and real upstream add-ons before public deployment. Add-on URLs are restricted to HTTPS and obvious local/private hostnames, but hostname-based checks alone do not fully prevent DNS rebinding. A production deployment should add network egress controls and rate limiting.
+This is a Cloudflare adapter, not a complete port of the original AIOStreams Node server. The Worker preserves proxy-header and subtitle metadata but does not proxy the media bytes itself; Node-only dispatchers and SOCKS proxy modes are not supported. Add-on compatibility must still be checked against the Nuvio client and real upstream providers. Add-on URLs are restricted to HTTPS and obvious local/private hostnames, but hostname-based checks alone do not fully prevent DNS rebinding. A production deployment should add network egress controls and rate limiting.
