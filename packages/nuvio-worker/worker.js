@@ -7,8 +7,8 @@ function safeManifestUrl(input) {
   const url = new URL(input);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("Use an HTTPS manifest URL without embedded credentials.");
   const host = url.hostname.toLowerCase();
-  if (host.startsWith("[") || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)) throw new Error("Use a public DNS hostname, not an IP address.");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || /^10\\./.test(host) || /^192\\.168\\./.test(host) || /^169\\.254\\./.test(host) || /^172\\.(1[6-9]|2\\d|3[01])\\./.test(host) || host === "0.0.0.0") throw new Error("Local and private network addresses are not allowed.");
+  if (host.startsWith("[") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) throw new Error("Use a public DNS hostname, not an IP address.");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === "0.0.0.0") throw new Error("Local and private network addresses are not allowed.");
   return url;
 }
 function addonBase(manifestUrl) { const u = new URL(manifestUrl); u.search = ""; u.hash = ""; u.pathname = u.pathname.replace(/\/manifest\.json\/?$/i, "").replace(/\/+$/, "") + "/"; return u.toString(); }
