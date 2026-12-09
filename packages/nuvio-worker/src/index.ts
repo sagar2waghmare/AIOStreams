@@ -140,7 +140,7 @@ export default {
         const types = new Set(["movie", "series"]); for (const manifest of manifests) for (const t of (manifest?.types ?? [])) types.add(t);
         const catalogs = ["movie", "series"].map((type) => {
           const extras = new Map<string, JsonObject>();
-          for (const manifest of manifests) for (const catalog of (manifest?.catalogs ?? []).filter((c) => c.type === type)) {
+          for (const manifest of manifests) for (const catalog of (manifest?.catalogs ?? []).filter((c: JsonObject) => c.type === type)) {
             for (const extra of (Array.isArray(catalog.extra) ? catalog.extra : [])) {
               const name = typeof extra === "string" ? extra : extra?.name;
               if (typeof name === "string" && !extras.has(name)) extras.set(name, typeof extra === "string" ? { name } : extra);
