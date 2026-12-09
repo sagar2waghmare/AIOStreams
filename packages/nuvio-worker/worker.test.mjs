@@ -529,3 +529,34 @@ test("nested torrent info hashes are accepted as playable stream entries", async
     globalThis.fetch = originalFetch;
   }
 });
+test("provider redirects preserve Stremio request headers", async () => {
+  const config = {
+    addons: [{ id: "source", name: "Source", manifest_url: "https://source.example/manifest.json", enabled: 1 }],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), headers: new Headers(init?.headers) });
+    if (String(input).startsWith("https://source.example/")) {
+      return new Response(null, { status: 302, headers: { location: "https://cdn.example/streams.json" } });
+    }
+    return new Response(JSON.stringify({ streams: [{ name: "1080p WEB-DL", url: "https://media.example/video.mkv" }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/stream/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    assert.equal((await result.json()).streams.length, 1);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].headers.get("user-agent"), "Stremio/4.4.168");
+    assert.equal(calls[0].headers.get("accept-language"), "en-US,en;q=0.9");
+    assert.equal(calls[1].url, "https://cdn.example/streams.json");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
