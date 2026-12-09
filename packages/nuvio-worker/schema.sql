@@ -13,4 +13,4 @@ CREATE TABLE IF NOT EXISTS manager_settings (
 );
 
 INSERT OR IGNORE INTO manager_settings (key, value)
-VALUES ('filters', '{"blockedWords":[],"minimumQuality":"SD","preferredLanguages":[],"preferredSources":[],"qualityWeights":{"4K":40,"2160p":40,"1080p":30,"720p":20,"480p":10},"cachedBonus":15}');
+VALUES ('filters', '{"blockedWords":[],"minimumQuality":"SD","preferredLanguages":[],"preferredSources":[],"qualityWeights":{"4K":40,"2160p":40,"1080p":30,"720p":20,"480p":10},"cachedBonus":15,"catalogFilters":{"blockedGenres":[],"includeGenres":[],"blockedWords":[],"minYear":null,"maxYear":null}}');
