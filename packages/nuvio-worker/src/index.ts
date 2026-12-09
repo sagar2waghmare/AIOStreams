@@ -5,7 +5,7 @@ interface Database { prepare(sql: string): Statement }
 interface Env { DB: Database; ADMIN_TOKEN: string }
 type JsonObject = Record<string, any>;
 type ProfileConfig = { addons: Source[]; filters: Filters };
-type ConfigProfile = { id: string; name: string; config: ProfileConfig; created_at?: string; updated_at?: string };
+type ConfigProfile = { id: string; name: string; config: ProfileConfig; edit_token_hash?: string; created_at?: string; updated_at?: string };
 const DEFAULT_FILTERS: Filters = { blockedWords: [], minimumQuality: "SD", preferredLanguages: [], preferredSources: [], qualityWeights: { "4K": 40, "2160p": 40, "1080p": 30, "720p": 20, "480p": 10 }, cachedBonus: 15, catalogFilters: { blockedGenres: [], includeGenres: [], blockedWords: [], minYear: null, maxYear: null } };
 const QUALITY: Record<string, number> = { SD: 0, "480p": 1, "720p": 2, "1080p": 3, "2160p": 4, "4K": 4 };
 function response(data: unknown, status = 200): Response { return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" } }); }
@@ -35,8 +35,16 @@ async function fetchJson(url: string): Promise<JsonObject> {
   }
   throw new Error("Upstream returned too many redirects.");
 }
+async function hashToken(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2,"0")).join("");
+}
+async function profileAuthorized(request: Request, profile: ConfigProfile): Promise<boolean> {
+  const token = request.headers.get("authorization")?.replace(/^Bearer\\s+/i,"") ?? "";
+  return Boolean(token && profile.edit_token_hash && (await hashToken(token)) === profile.edit_token_hash);
+}
 async function getProfile(env: Env, id: string): Promise<ConfigProfile | null> {
-  const row = await env.DB.prepare("SELECT id,name,config_json,created_at,updated_at FROM config_profiles WHERE id=?").bind(id).first<{ id: string; name: string; config_json: string; created_at?: string; updated_at?: string }>();
+  const row = await env.DB.prepare("SELECT id,name,config_json,edit_token_hash,created_at,updated_at FROM config_profiles WHERE id=?").bind(id).first<{ id: string; name: string; config_json: string; edit_token_hash?: string; created_at?: string; updated_at?: string }>();
   if (!row) return null;
   try { return { id: row.id, name: row.name, config: JSON.parse(row.config_json), created_at: row.created_at, updated_at: row.updated_at }; } catch { return null; }
 }
@@ -186,7 +194,7 @@ export default {
       return response({ ok: true, service: "nuvio-addon-manager", configuredSources: sources.length, reachableSources: checks.filter((check) => check.ok).length, failures: checks.filter((check) => !check.ok).map((check) => check.error) });
     }
     if (path.startsWith("/api/")) {
-      if (!authorized(request, env)) return error("Unauthorized", 401);
+      if (!authorized(request, env) && !path.startsWith("/api/profiles")) return error("Unauthorized", 401);
       try {
         if (path === "/api/profiles" && request.method === "GET") {
           const rows = await env.DB.prepare("SELECT id,name,created_at,updated_at FROM config_profiles ORDER BY created_at DESC").all<{id:string;name:string;created_at?:string;updated_at?:string}>();
@@ -194,25 +202,27 @@ export default {
         }
         if (path === "/api/profiles" && request.method === "POST") {
           const body = await request.json() as JsonObject;
+          const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+          const windowKey = await hashToken(ip + ":" + Math.floor(Date.now()/3600000));
+          const limit = await env.DB.prepare("INSERT INTO profile_create_limits(window_key,count) VALUES(?,1) ON CONFLICT(window_key) DO UPDATE SET count=count+1 RETURNING count").bind(windowKey).first<{count:number}>();
+          if ((limit?.count ?? 0) > 5) return error("Profile creation limit reached. Try again in an hour.",429);
           const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0,80) : "My Nuvio configuration";
-          const [addons, filters] = await Promise.all([
-            env.DB.prepare("SELECT id,name,manifest_url,enabled FROM addon_sources ORDER BY name").all<Source>(),
-            getFilters(env)
-          ]);
-          const id = crypto.randomUUID();
-          const config: ProfileConfig = { addons: addons.results ?? [], filters };
-          await env.DB.prepare("INSERT INTO config_profiles(id,name,config_json) VALUES(?,?,?)").bind(id,name,JSON.stringify(config)).run();
-          return response({ id, name, config, installUrl: url.origin + "/p/" + id + "/manifest.json" }, 201);
+          const id = crypto.randomUUID(), editToken = crypto.randomUUID() + crypto.randomUUID();
+          const config: ProfileConfig = { addons: [], filters: DEFAULT_FILTERS };
+          await env.DB.prepare("INSERT INTO config_profiles(id,name,config_json,edit_token_hash) VALUES(?,?,?,?)").bind(id,name,JSON.stringify(config),await hashToken(editToken)).run();
+          return response({ id, name, config, editToken, installUrl: url.origin + "/p/" + id + "/manifest.json" }, 201);
         }
         const profileApiMatch = path.match(/^\/api\/profiles\/([a-f0-9-]+)$/i);
         if (profileApiMatch && request.method === "GET") {
           const profile = await getProfile(env, profileApiMatch[1]);
-          return profile ? response({ ...profile, installUrl: url.origin + "/p/" + profile.id + "/manifest.json" }) : error("Profile not found",404);
+          if (profile && !(await profileAuthorized(request, profile))) return error("Invalid profile edit token",401);
+          return profile ? response({ id: profile.id, name: profile.name, config: profile.config, installUrl: url.origin + "/p/" + profile.id + "/manifest.json" }) : error("Profile not found",404);
         }
         if (profileApiMatch && request.method === "PUT") {
           const body = await request.json() as JsonObject;
           const existing = await getProfile(env, profileApiMatch[1]);
           if (!existing) return error("Profile not found",404);
+          if (!(await profileAuthorized(request, existing))) return error("Invalid profile edit token",401);
           const config = body.config as ProfileConfig;
           if (!config || !Array.isArray(config.addons) || !config.filters || !Array.isArray(config.filters.blockedWords) || !Object.prototype.hasOwnProperty.call(QUALITY, config.filters.minimumQuality)) return error("Invalid profile configuration.");
           for (const addon of config.addons) { if (typeof addon.name !== "string" || typeof addon.manifest_url !== "string" || typeof addon.enabled !== "number") return error("Invalid add-on entry."); safeManifestUrl(addon.manifest_url); }
@@ -221,6 +231,9 @@ export default {
           return response({ id: existing.id, name, config, installUrl: url.origin + "/p/" + existing.id + "/manifest.json" });
         }
         if (profileApiMatch && request.method === "DELETE") {
+          const existing = await getProfile(env, profileApiMatch[1]);
+          if (!existing) return error("Profile not found",404);
+          if (!(await profileAuthorized(request, existing))) return error("Invalid profile edit token",401);
           await env.DB.prepare("DELETE FROM config_profiles WHERE id=?").bind(profileApiMatch[1]).run();
           return response({ ok: true });
         }
