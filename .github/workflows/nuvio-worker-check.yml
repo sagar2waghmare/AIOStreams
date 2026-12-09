@@ -1,5 +1,8 @@
 name: Nuvio Worker checks
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [nuvio-manager]
@@ -23,8 +26,20 @@ jobs:
           npx --yes --package typescript@5.9.3 tsc --noEmit -p packages/nuvio-worker/tsconfig.json
           npx --yes --package typescript@5.9.3 tsc -p packages/nuvio-worker/tsconfig.json --outDir /tmp/nuvio-worker-build
           node --check /tmp/nuvio-worker-build/index.js
+          npm install --prefix /tmp/nuvio-bundle --no-save --no-audit --no-fund esbuild@0.28.2 @aiostreams/release-parser@1.0.1
+          /tmp/nuvio-bundle/node_modules/.bin/esbuild packages/nuvio-worker/src/index.ts --bundle --platform=browser --format=esm --target=es2022 --node-path=/tmp/nuvio-bundle/node_modules --outfile=packages/nuvio-worker/worker.js
           node --check packages/nuvio-worker/worker.js
           node --test packages/nuvio-worker/worker.test.mjs
+      - name: Commit generated Worker bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/nuvio-manager'
+        run: |
+          if ! git diff --quiet -- packages/nuvio-worker/worker.js; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add packages/nuvio-worker/worker.js
+            git commit -m "chore: update bundled Nuvio Worker"
+            git push
+          fi
       - name: Smoke test deployed Worker
         run: |
           node --input-type=module <<'NODE'
