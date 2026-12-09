@@ -61,5 +61,5 @@ jobs:
           for (const field of ["minimumSeeders", "blockedReleaseTypes", "preferredAudio", "preferredVisualTags", "seedersBonus"]) {
             assert.ok(dashboard.includes(field), "dashboard must expose " + field);
           }
-          console.log("Latest parsed-filter Worker deployment checks passed.");
+          console.log("Latest codec-ranking deployment smoke checks passed.");
           NODE
