@@ -365,3 +365,39 @@ test("seeders improve ranking when stream quality is otherwise equal", async () 
     globalThis.fetch = originalFetch;
   }
 });
+test("metadata resolution retries providers with IDs learned from another provider", async () => {
+  const config = {
+    addons: [
+      { id: "primary", name: "IMDb provider", manifest_url: "https://primary.example/manifest.json", enabled: 1 },
+      { id: "secondary", name: "TMDB provider", manifest_url: "https://secondary.example/manifest.json", enabled: 1 },
+    ],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  const requested = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    const id = decodeURIComponent(url.pathname.split("/").at(-1).replace(/\.json$/, ""));
+    const primary = url.hostname === "primary.example";
+    requested.push(url.hostname + ":" + id);
+    const meta = primary && id === "tt1234567"
+      ? { id: "tt1234567", name: "Primary title", description: "", tmdb_id: 9876 }
+      : !primary && id === "tmdb:9876"
+        ? { id: "tmdb:9876", name: "Secondary title", description: "Resolved through TMDB", genres: ["Drama"] }
+        : null;
+    return new Response(JSON.stringify({ meta }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/meta/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    const { meta } = await result.json();
+    assert.equal(meta.name, "Primary title");
+    assert.equal(meta.description, "Resolved through TMDB");
+    assert.deepEqual(meta.genres, ["Drama"]);
+    assert.ok(requested.includes("secondary.example:tmdb:9876"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
