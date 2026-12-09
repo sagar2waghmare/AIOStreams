@@ -56,7 +56,7 @@ function catalogAllowed(meta: JsonObject, filters: Filters): boolean {
   if (rules.includeGenres.length && !rules.includeGenres.some((g) => genres.includes(g.toLowerCase()))) return false;
   const text = [meta.name, meta.title, meta.description].filter(Boolean).join(" ").toLowerCase();
   if (rules.blockedWords.some((word) => word && text.includes(word.toLowerCase()))) return false;
-  const year = Number(String(meta.releaseInfo ?? meta.releaseDate ?? "").match(/(19|20)\\d{2}/)?.[0] ?? 0);
+  const year = Number(String(meta.releaseInfo ?? meta.releaseDate ?? "").match(/(19|20)\d{2}/)?.[0] ?? 0);
   if (rules.minYear !== null && year && year < rules.minYear) return false;
   if (rules.maxYear !== null && year && year > rules.maxYear) return false;
   return true;
@@ -73,7 +73,8 @@ async function aggregateCatalog(type: string, req: Request, env: Env): Promise<J
       tasks.push(fetchJson(sourceEndpoint(item.source, path)).then((v) => Array.isArray(v.metas) ? v.metas : []).catch(() => []));
     }
   }
-  const filters = await getFilters(env);\n  return { metas: uniqueMetas((await Promise.all(tasks)).flat()).filter((meta) => catalogAllowed(meta, filters)) };
+  const filters = await getFilters(env);
+  return { metas: uniqueMetas((await Promise.all(tasks)).flat()).filter((meta) => catalogAllowed(meta, filters)) };
 }
 const DASHBOARD = \`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nuvio Add-on Manager</title><style>
 :root{color-scheme:dark;font:15px system-ui;background:#10131a;color:#eef2ff}body{max-width:850px;margin:36px auto;padding:0 18px}h1{font-size:26px}section{background:#1a2030;padding:18px;border-radius:14px;margin:16px 0}input,textarea,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #414b62;background:#111827;color:#fff;box-sizing:border-box;width:100%;margin:6px 0}button{background:#4968d8;border:0;cursor:pointer}small,.muted{color:#aab4ca}.item{display:flex;gap:12px;align-items:center}.item span{flex:1;overflow-wrap:anywhere}.item button{width:auto;background:#823c4b}</style></head><body>
