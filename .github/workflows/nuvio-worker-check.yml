@@ -41,5 +41,5 @@ jobs:
           assert.ok(manifest.resources.includes("stream"));
           assert.ok(manifest.catalogs.some((catalog) => catalog.type === "movie"));
           assert.ok(manifest.catalogs.some((catalog) => catalog.type === "series"));
-          console.log("Deployed Worker health and manifest checks passed.");
+          console.log("Deployed Worker health, manifest, and metadata regression checks passed.");
           NODE
