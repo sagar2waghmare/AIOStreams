@@ -188,8 +188,15 @@ function metadataAliases(metas: JsonObject[], requestedId: string): string[] {
       aliases.add(prefix + ":" + normalized);
     }
   };
+  const requestedEpisode = requestedId.match(/^(.*):([0-9]+):([0-9]+)$/);
   for (const meta of metas) {
     if (typeof meta.id === "string" && meta.id !== requestedId) aliases.add(meta.id);
+    if (requestedEpisode && Array.isArray(meta.videos)) {
+      const season = Number(requestedEpisode[2]), episode = Number(requestedEpisode[3]);
+      for (const video of meta.videos) {
+        if (isRecord(video) && Number(video.season) === season && Number(video.episode) === episode && typeof video.id === "string" && video.id !== requestedId) aliases.add(video.id);
+      }
+    }
     const ids = isRecord(meta.ids) ? meta.ids : {};
     const external = isRecord(meta.external_ids) ? meta.external_ids : {};
     add("imdb", meta.imdb_id ?? meta.imdbId ?? meta.imdb ?? ids.imdb ?? ids.imdb_id ?? external.imdb_id);
