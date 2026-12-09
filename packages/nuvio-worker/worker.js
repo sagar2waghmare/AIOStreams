@@ -85,8 +85,8 @@ function catalogAllowed(meta, filters) {
   if (rules.maxYear !== null && year && year > rules.maxYear) return false;
   return true;
 }
-async function aggregateCatalog(type , req, env, extraSegment = "") {
-  const sources = await getSources(env);
+async function aggregateCatalog(type, req, env, extraSegment = "", profileId) {
+  const sources = await getSources(env, profileId);
   const manifests = await Promise.all(sources.map(async (s) => { try { return { source: s, manifest: await sourceManifest(s) }; } catch { return null; } }));
   const requested = new URLSearchParams(extraSegment);
   new URL(req.url).searchParams.forEach((value, key) => requested.set(key, value));
