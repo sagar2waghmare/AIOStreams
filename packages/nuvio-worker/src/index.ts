@@ -119,8 +119,13 @@ function mergeMetadataList(items: JsonObject[]): JsonObject | null {
   return items.slice(1).reduce((merged, item) => mergeMetadataObjects(merged, item), items[0]);
 }
 function uniqueMetas(items: JsonObject[]): JsonObject[] {
-  const seen = new Set<string>();
-  return items.filter((item) => { const key = String(item.imdb_id || item.imdbId || item.id || (String(item.name || item.title || "").toLowerCase() + "|" + (item.releaseInfo || ""))); if (seen.has(key)) return false; seen.add(key); return true; });
+  const metas = new Map<string, JsonObject>();
+  for (const item of items) {
+    const key = String(item.imdb_id || item.imdbId || item.id || (String(item.name || item.title || "").toLowerCase() + "|" + (item.releaseInfo || "")));
+    const existing = metas.get(key);
+    metas.set(key, existing ? mergeMetadataObjects(existing, item) : item);
+  }
+  return [...metas.values()];
 }
 function catalogAllowed(meta: JsonObject, filters: Filters): boolean {
   const rules = filters.catalogFilters ?? DEFAULT_FILTERS.catalogFilters;
