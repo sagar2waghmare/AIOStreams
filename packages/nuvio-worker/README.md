@@ -4,7 +4,7 @@ A Cloudflare Workers-compatible Stremio/Nuvio protocol gateway. It is intentiona
 
 ## What is implemented
 
-- Nuvio/Stremio-style `/manifest.json`, `/catalog`, `/meta`, and `/stream` endpoints.
+- Nuvio/Stremio-style `/manifest.json`, `/catalog`, `/meta`, and `/stream` endpoints. The deployed Worker is `https://nuvio-addon-manager.smart-upload-stream.workers.dev`.
 - Aggregated movie and series catalogs from enabled add-on sources.
 - Add-on source and filter management endpoints protected by `ADMIN_TOKEN`.
 - Editable catalog filters (genres, title words, and year range).
@@ -28,7 +28,10 @@ From the repository root, install the repository's pnpm workspace dependencies, 
 
 ```sh
 pnpm --filter @aiostreams/nuvio-worker typecheck
+pnpm --filter @aiostreams/nuvio-worker build
 ```
+
+The build command compiles `src/index.ts` into the deployable `worker.js` module.
 
 ## API
 
