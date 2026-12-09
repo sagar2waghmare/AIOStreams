@@ -89,8 +89,13 @@ function scoreStream(stream: JsonObject, filters: Filters): number {
   if (/cached|⚡|real.?debrid|torbox/i.test(text)) score += filters.cachedBonus ?? 0;
   if (filters.preferredLanguages?.some((v) => text.includes(v.toLowerCase()))) score += 20;
   if (filters.preferredSources?.some((v) => text.includes(v.toLowerCase()))) score += 15;
-  if (filters.preferredAudio?.some((v) => text.includes(v.toLowerCase()))) score += 10;
-  if (filters.preferredVisualTags?.some((v) => text.includes(v.toLowerCase()))) score += 10;
+  if (filters.preferredAudio?.length || filters.preferredVisualTags?.length) {
+    const parsed = parseReleaseTitle(text);
+    const parsedAudio = (parsed.audio ?? []).map((value) => value.toLowerCase());
+    const parsedVisual = (parsed.hdr ?? []).map((value) => value.toLowerCase());
+    if (filters.preferredAudio?.some((v) => text.includes(v.toLowerCase()) || parsedAudio.some((value) => value.includes(v.toLowerCase())))) score += 10;
+    if (filters.preferredVisualTags?.some((v) => text.includes(v.toLowerCase()) || parsedVisual.some((value) => value.includes(v.toLowerCase())))) score += 10;
+  }
   const seeders = Number(stream.torrent?.seeders ?? stream.seeders ?? 0);
   if (Number.isFinite(seeders) && seeders > 0) score += Math.min(20, Math.round(Math.log2(seeders + 1) * (filters.seedersBonus ?? 3)));
   return score;
@@ -109,7 +114,10 @@ function isBlocked(stream: JsonObject, filters: Filters): boolean {
   const seeders = Number(stream.torrent?.seeders ?? stream.seeders ?? 0);
   const minimumSeeders = Number(filters.minimumSeeders ?? 0);
   if (minimumSeeders > 0 && (!Number.isFinite(seeders) || seeders < minimumSeeders)) return true;
-  if (filters.blockedReleaseTypes?.some((tag) => tag && text.includes(tag.toLowerCase()))) return true;
+  if (filters.blockedReleaseTypes?.length) {
+    const releaseTypes = (parseReleaseTitle(text).releaseTypes ?? []).map((value) => value.toLowerCase());
+    if (filters.blockedReleaseTypes.some((tag) => tag && (text.includes(tag.toLowerCase()) || releaseTypes.some((value) => value.includes(tag.toLowerCase()))))) return true;
+  }
   return false;
 }
 function isRecord(value: unknown): value is JsonObject {
