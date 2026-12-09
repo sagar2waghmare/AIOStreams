@@ -99,7 +99,7 @@ function isPlayableStream(stream: JsonObject): boolean {
   if (!stream || typeof stream !== "object" || Array.isArray(stream)) return false;
   const text = [stream.name, stream.title, stream.description].filter(Boolean).join(" ").toLowerCase();
   if (/donat|support the project|join (our |the )?discord|no streams found|click here to donate|latest updates.*support|rate.?limit exceeded|too many requests|temporarily unavailable|service unavailable|upstream error|failed to fetch|request failed/i.test(text)) return false;
-  return ["url", "infoHash", "ytId", "externalUrl"].some((key) => typeof stream[key] === "string" && stream[key].trim().length > 0);
+  return ["url", "infoHash", "ytId", "externalUrl"].some((key) => typeof stream[key] === "string" && stream[key].trim().length > 0) || (typeof stream.torrent?.infoHash === "string" && stream.torrent.infoHash.trim().length > 0);
 }
 function isBlocked(stream: JsonObject, filters: Filters): boolean {
   const text = [stream.name, stream.title, stream.description].filter(Boolean).join(" ").toLowerCase();
