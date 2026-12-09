@@ -1,10 +1,10 @@
 type Source = { id: string; name: string; manifest_url: string; enabled: number };
-type Filters = { blockedWords: string[]; minimumQuality: string; preferredLanguages: string[]; preferredSources: string[]; qualityWeights: Record<string, number>; cachedBonus: number };
+type Filters = { blockedWords: string[]; minimumQuality: string; preferredLanguages: string[]; preferredSources: string[]; qualityWeights: Record<string, number>; cachedBonus: number; catalogFilters: { blockedGenres: string[]; includeGenres: string[]; blockedWords: string[]; minYear: number | null; maxYear: number | null } };
 interface Statement { bind(...values: unknown[]): Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<{ results: T[] }>; run(): Promise<unknown> }
 interface Database { prepare(sql: string): Statement }
 interface Env { DB: Database; ADMIN_TOKEN: string }
 type JsonObject = Record<string, any>;
-const DEFAULT_FILTERS: Filters = { blockedWords: [], minimumQuality: "SD", preferredLanguages: [], preferredSources: [], qualityWeights: { "4K": 40, "2160p": 40, "1080p": 30, "720p": 20, "480p": 10 }, cachedBonus: 15 };
+const DEFAULT_FILTERS: Filters = { blockedWords: [], minimumQuality: "SD", preferredLanguages: [], preferredSources: [], qualityWeights: { "4K": 40, "2160p": 40, "1080p": 30, "720p": 20, "480p": 10 }, cachedBonus: 15, catalogFilters: { blockedGenres: [], includeGenres: [], blockedWords: [], minYear: null, maxYear: null } };
 const QUALITY: Record<string, number> = { SD: 0, "480p": 1, "720p": 2, "1080p": 3, "2160p": 4, "4K": 4 };
 function response(data: unknown, status = 200): Response { return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" } }); }
 function error(message: string, status = 400): Response { return response({ error: message }, status); }
@@ -28,7 +28,7 @@ async function getFilters(env: Env): Promise<Filters> {
   if (!row) return DEFAULT_FILTERS; try { return { ...DEFAULT_FILTERS, ...JSON.parse(row.value) }; } catch { return DEFAULT_FILTERS; }
 }
 async function sourceManifest(source: Source): Promise<JsonObject> { return fetchJson(source.manifest_url); }
-function sourceEndpoint(source: Source, path: string): string { return new URL(path.replace(/^\/+/, ""), addonBase(source.manifest_url)).toString(); }
+function sourceEndpoint(source: Source, path: string): string { const target = new URL(path.replace(/^\/+/, ""), addonBase(source.manifest_url)); const original = new URL(source.manifest_url); original.searchParams.forEach((value, key) => target.searchParams.set(key, value)); return target.toString(); }
 function queryString(req: Request): string { return new URL(req.url).searchParams.toString(); }
 function scoreStream(stream: JsonObject, filters: Filters): number {
   const text = [stream.name, stream.title, stream.description].filter(Boolean).join(" ").toLowerCase();
@@ -49,6 +49,18 @@ function uniqueMetas(items: JsonObject[]): JsonObject[] {
   const seen = new Set<string>();
   return items.filter((item) => { const key = String(item.imdb_id || item.imdbId || item.id || (String(item.name || item.title || "").toLowerCase() + "|" + (item.releaseInfo || ""))); if (seen.has(key)) return false; seen.add(key); return true; });
 }
+function catalogAllowed(meta: JsonObject, filters: Filters): boolean {
+  const rules = filters.catalogFilters ?? DEFAULT_FILTERS.catalogFilters;
+  const genres = Array.isArray(meta.genres) ? meta.genres.map((g: unknown) => String(g).toLowerCase()) : String(meta.genres ?? "").split(/[,|]/).map((g) => g.trim().toLowerCase()).filter(Boolean);
+  if (rules.blockedGenres.some((g) => genres.includes(g.toLowerCase()))) return false;
+  if (rules.includeGenres.length && !rules.includeGenres.some((g) => genres.includes(g.toLowerCase()))) return false;
+  const text = [meta.name, meta.title, meta.description].filter(Boolean).join(" ").toLowerCase();
+  if (rules.blockedWords.some((word) => word && text.includes(word.toLowerCase()))) return false;
+  const year = Number(String(meta.releaseInfo ?? meta.releaseDate ?? "").match(/(19|20)\\d{2}/)?.[0] ?? 0);
+  if (rules.minYear !== null && year && year < rules.minYear) return false;
+  if (rules.maxYear !== null && year && year > rules.maxYear) return false;
+  return true;
+}
 async function aggregateCatalog(type: string, req: Request, env: Env): Promise<JsonObject> {
   const sources = await getSources(env);
   const manifests = await Promise.all(sources.map(async (s) => { try { return { source: s, manifest: await sourceManifest(s) }; } catch { return null; } }));
@@ -61,7 +73,7 @@ async function aggregateCatalog(type: string, req: Request, env: Env): Promise<J
       tasks.push(fetchJson(sourceEndpoint(item.source, path)).then((v) => Array.isArray(v.metas) ? v.metas : []).catch(() => []));
     }
   }
-  return { metas: uniqueMetas((await Promise.all(tasks)).flat()) };
+  const filters = await getFilters(env);\n  return { metas: uniqueMetas((await Promise.all(tasks)).flat()).filter((meta) => catalogAllowed(meta, filters)) };
 }
 const DASHBOARD = \`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nuvio Add-on Manager</title><style>
 :root{color-scheme:dark;font:15px system-ui;background:#10131a;color:#eef2ff}body{max-width:850px;margin:36px auto;padding:0 18px}h1{font-size:26px}section{background:#1a2030;padding:18px;border-radius:14px;margin:16px 0}input,textarea,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #414b62;background:#111827;color:#fff;box-sizing:border-box;width:100%;margin:6px 0}button{background:#4968d8;border:0;cursor:pointer}small,.muted{color:#aab4ca}.item{display:flex;gap:12px;align-items:center}.item span{flex:1;overflow-wrap:anywhere}.item button{width:auto;background:#823c4b}</style></head><body>
@@ -106,7 +118,7 @@ export default {
         if (path === "/api/filters" && request.method === "GET") return response(await getFilters(env));
         if (path === "/api/filters" && request.method === "PUT") {
           const body = await request.json() as Filters;
-          if (!Array.isArray(body.blockedWords) || !Array.isArray(body.preferredLanguages) || !Array.isArray(body.preferredSources) || typeof body.minimumQuality !== "string" || !Object.prototype.hasOwnProperty.call(QUALITY, body.minimumQuality) || !body.qualityWeights || typeof body.qualityWeights !== "object") return error("Invalid filter configuration.");
+          if (!Array.isArray(body.blockedWords) || !Array.isArray(body.preferredLanguages) || !Array.isArray(body.preferredSources) || typeof body.minimumQuality !== "string" || !Object.prototype.hasOwnProperty.call(QUALITY, body.minimumQuality) || !body.qualityWeights || typeof body.qualityWeights !== "object" || !body.catalogFilters || !Array.isArray(body.catalogFilters.blockedGenres) || !Array.isArray(body.catalogFilters.includeGenres) || !Array.isArray(body.catalogFilters.blockedWords)) return error("Invalid filter configuration.");
           await env.DB.prepare("INSERT INTO manager_settings(key,value,updated_at) VALUES('filters',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(body)).run(); return response(body);
         }
       } catch (e) { return error(e instanceof Error ? e.message : "Request failed", 400); }
