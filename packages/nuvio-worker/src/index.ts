@@ -76,7 +76,7 @@ async function aggregateCatalog(type: string, req: Request, env: Env): Promise<J
   const filters = await getFilters(env);
   return { metas: uniqueMetas((await Promise.all(tasks)).flat()).filter((meta) => catalogAllowed(meta, filters)) };
 }
-const DASHBOARD = \`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nuvio Add-on Manager</title><style>
+const DASHBOARD = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nuvio Add-on Manager</title><style>
 :root{color-scheme:dark;font:15px system-ui;background:#10131a;color:#eef2ff}body{max-width:850px;margin:36px auto;padding:0 18px}h1{font-size:26px}section{background:#1a2030;padding:18px;border-radius:14px;margin:16px 0}input,textarea,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #414b62;background:#111827;color:#fff;box-sizing:border-box;width:100%;margin:6px 0}button{background:#4968d8;border:0;cursor:pointer}small,.muted{color:#aab4ca}.item{display:flex;gap:12px;align-items:center}.item span{flex:1;overflow-wrap:anywhere}.item button{width:auto;background:#823c4b}</style></head><body>
 <h1>Nuvio Add-on Manager</h1><p class="muted">Manage source add-ons and stream preferences. Your admin token stays in this browser.</p>
 <section><h2>Admin token</h2><input id="token" type="password" placeholder="Paste ADMIN_TOKEN"><button onclick="saveToken()">Connect dashboard</button><p id="status" class="muted"></p></section>
@@ -91,7 +91,7 @@ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 async function addAddon(){try{await api('/api/addons',{method:'POST',body:JSON.stringify({name:$('name').value,manifest_url:$('url').value})});$('name').value='';$('url').value='';load()}catch(e){alert(e.message)}}
 async function removeAddon(id){try{await api('/api/addons/'+id,{method:'DELETE'});load()}catch(e){alert(e.message)}}
 async function saveFilters(){try{await api('/api/filters',{method:'PUT',body:$('filters').value});alert('Filters saved')}catch(e){alert(e.message)}}
-</script></body></html>\`;
+</script></body></html>`;
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url), path = url.pathname;
