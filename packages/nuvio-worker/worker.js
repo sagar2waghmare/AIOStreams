@@ -5049,6 +5049,28 @@ function isBlocked(stream, filters) {
 function isRecord(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
+function deduplicateSubtitles(items) {
+  const unique = [];
+  const byKey = /* @__PURE__ */ new Map();
+  for (const item of items) {
+    const lang = String(item.lang ?? item.language ?? "").toLowerCase();
+    const format = String(item.format ?? "").toLowerCase();
+    const identity = typeof item.url === "string" && item.url ? "url:" + item.url : typeof item.id === "string" && item.id ? "id:" + item.id : "";
+    if (!identity) {
+      unique.push(item);
+      continue;
+    }
+    const key = identity + "|lang:" + lang + "|format:" + format;
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, item);
+      unique.push(item);
+    } else {
+      Object.assign(existing, mergeMetadataObjects(existing, item));
+    }
+  }
+  return unique;
+}
 function streamDedupKey(stream) {
   const fileIndex = stream.fileIdx ?? stream.torrent?.fileIdx ?? 0;
   if (typeof stream.url === "string" && stream.url) return "url:" + stream.url + "|file:" + fileIndex;
@@ -5459,7 +5481,7 @@ var index_default = {
             return [];
           }
         }));
-        return response({ subtitles: results.flat() });
+        return response({ subtitles: deduplicateSubtitles(results.flat()) });
       }
       return error("Not found", 404);
     } catch (e) {
