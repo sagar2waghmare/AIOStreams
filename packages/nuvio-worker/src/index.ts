@@ -40,7 +40,7 @@ async function hashToken(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2,"0")).join("");
 }
 async function profileAuthorized(request: Request, profile: ConfigProfile): Promise<boolean> {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\\s+/i,"") ?? "";
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i,"") ?? "";
   return Boolean(token && profile.edit_token_hash && (await hashToken(token)) === profile.edit_token_hash);
 }
 async function getProfile(env: Env, id: string): Promise<ConfigProfile | null> {
