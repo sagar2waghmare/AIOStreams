@@ -45,7 +45,7 @@ function uniqueMetas(items) {
 }
 function catalogAllowed(meta, filters) {
   const rules = filters.catalogFilters ?? DEFAULT_FILTERS.catalogFilters;
-  const genres = Array.isArray(meta.genres) ? meta.genres.map((g: unknown) => String(g).toLowerCase()) : String(meta.genres ?? "").split(/[,|]/).map((g) => g.trim().toLowerCase()).filter(Boolean);
+  const genres = Array.isArray(meta.genres) ? meta.genres.map((g) => String(g).toLowerCase()) : String(meta.genres ?? "").split(/[,|]/).map((g) => g.trim().toLowerCase()).filter(Boolean);
   if (rules.blockedGenres.some((g) => genres.includes(g.toLowerCase()))) return false;
   if (rules.includeGenres.length && !rules.includeGenres.some((g) => genres.includes(g.toLowerCase()))) return false;
   const text = [meta.name, meta.title, meta.description].filter(Boolean).join(" ").toLowerCase();
