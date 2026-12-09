@@ -27,12 +27,20 @@ async function fetchJson(url) {
   }
   throw new Error("Upstream returned too many redirects.");
 }
-async function getSources(env) { const result = await env.DB.prepare("SELECT id,name,manifest_url,enabled FROM addon_sources WHERE enabled=1 ORDER BY name").all(); return result.results ?? []; }
-async function getFilters(env) {
+async function getProfile(env, id) {
+  const row = await env.DB.prepare("SELECT id,name,config_json,created_at,updated_at FROM config_profiles WHERE id=?").bind(id).first();
+  if (!row) return null;
+  try { return { id: row.id, name: row.name, config: JSON.parse(row.config_json), created_at: row.created_at, updated_at: row.updated_at }; } catch { return null; }
+}
+async function getSources(env, profileId) {
+  if (profileId) { const profile = await getProfile(env, profileId); return (profile?.config.addons ?? []).filter((source) => source.enabled === 1); }
+  const result = await env.DB.prepare("SELECT id,name,manifest_url,enabled FROM addon_sources WHERE enabled=1 ORDER BY name").all(); return result.results ?? [];
+}
+async function getFilters(env, profileId) {
+  if (profileId) { const profile = await getProfile(env, profileId); return profile?.config.filters ?? DEFAULT_FILTERS; }
   const row = await env.DB.prepare("SELECT value FROM manager_settings WHERE key='filters'").first();
   if (!row) return DEFAULT_FILTERS; try { return { ...DEFAULT_FILTERS, ...JSON.parse(row.value) }; } catch { return DEFAULT_FILTERS; }
 }
-async function sourceManifest(source) { return fetchJson(source.manifest_url); }
 function sourceEndpoint(source, path) { const target = new URL(path.replace(/^\/+/, ""), addonBase(source.manifest_url)); const original = new URL(source.manifest_url); original.searchParams.forEach((value, key) => target.searchParams.set(key, value)); return target.toString(); }
 function queryString(req) { return new URL(req.url).searchParams.toString(); }
 function scoreStream(stream, filters) {
@@ -88,7 +96,7 @@ async function aggregateCatalog(type , req, env, extraSegment = "") {
       tasks.push(fetchJson(sourceEndpoint(item.source, endpoint)).then((v) => Array.isArray(v.metas) ? v.metas : []).catch(() => []));
     }
   }
-  const filters = await getFilters(env);
+  const filters = await getFilters(env, profileId);
   return { metas: uniqueMetas((await Promise.all(tasks)).flat()).filter((meta) => catalogAllowed(meta, filters)) };
 }
 const DASHBOARD = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nuvio Add-on Manager</title><style>
@@ -110,7 +118,10 @@ async function saveFilters(){try{const csv=id=>$(id).value.split(',').map(v=>v.t
 </script></body></html>`;
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url), path = url.pathname;
+    const url = new URL(request.url);
+    const profileMatch = url.pathname.match(/^\/p\/([a-f0-9-]+)(\/.*)$/i);
+    const profileId = profileMatch?.[1];
+    const path = profileMatch ? profileMatch[2] : url.pathname;
     if (request.method === "OPTIONS") return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS", "access-control-allow-headers": "content-type,authorization" } });
     if (path === "/" || path === "/dashboard") return new Response(DASHBOARD, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (path === "/health") {
@@ -124,6 +135,42 @@ export default {
     if (path.startsWith("/api/")) {
       if (!authorized(request, env)) return error("Unauthorized", 401);
       try {
+        if (path === "/api/profiles" && request.method === "GET") {
+          const rows = await env.DB.prepare("SELECT id,name,created_at,updated_at FROM config_profiles ORDER BY created_at DESC").all();
+          return response((rows.results ?? []).map((profile) => ({ ...profile, installUrl: url.origin + "/p/" + profile.id + "/manifest.json" })));
+        }
+        if (path === "/api/profiles" && request.method === "POST") {
+          const body = await request.json();
+          const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0,80) : "My Nuvio configuration";
+          const [addons, filters] = await Promise.all([
+            env.DB.prepare("SELECT id,name,manifest_url,enabled FROM addon_sources ORDER BY name").all(),
+            getFilters(env)
+          ]);
+          const id = crypto.randomUUID();
+          const config = { addons: addons.results ?? [], filters };
+          await env.DB.prepare("INSERT INTO config_profiles(id,name,config_json) VALUES(?,?,?)").bind(id,name,JSON.stringify(config)).run();
+          return response({ id, name, config, installUrl: url.origin + "/p/" + id + "/manifest.json" }, 201);
+        }
+        const profileApiMatch = path.match(/^\/api\/profiles\/([a-f0-9-]+)$/i);
+        if (profileApiMatch && request.method === "GET") {
+          const profile = await getProfile(env, profileApiMatch[1]);
+          return profile ? response({ ...profile, installUrl: url.origin + "/p/" + profile.id + "/manifest.json" }) : error("Profile not found",404);
+        }
+        if (profileApiMatch && request.method === "PUT") {
+          const body = await request.json();
+          const existing = await getProfile(env, profileApiMatch[1]);
+          if (!existing) return error("Profile not found",404);
+          const config = body.config;
+          if (!config || !Array.isArray(config.addons) || !config.filters || !Array.isArray(config.filters.blockedWords) || !Object.prototype.hasOwnProperty.call(QUALITY, config.filters.minimumQuality)) return error("Invalid profile configuration.");
+          for (const addon of config.addons) { if (typeof addon.name !== "string" || typeof addon.manifest_url !== "string" || typeof addon.enabled !== "number") return error("Invalid add-on entry."); safeManifestUrl(addon.manifest_url); }
+          const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0,80) : existing.name;
+          await env.DB.prepare("UPDATE config_profiles SET name=?,config_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(name,JSON.stringify(config),profileApiMatch[1]).run();
+          return response({ id: existing.id, name, config, installUrl: url.origin + "/p/" + existing.id + "/manifest.json" });
+        }
+        if (profileApiMatch && request.method === "DELETE") {
+          await env.DB.prepare("DELETE FROM config_profiles WHERE id=?").bind(profileApiMatch[1]).run();
+          return response({ ok: true });
+        }
         if (path === "/api/addons" && request.method === "GET") return response((await env.DB.prepare("SELECT id,name,manifest_url,enabled FROM addon_sources ORDER BY created_at DESC").all()).results);
         if (path === "/api/addons" && request.method === "POST") {
           const body = await request.json() ;
@@ -149,8 +196,9 @@ export default {
       return error("Not found", 404);
     }
     try {
+      if (profileId && !(await getProfile(env, profileId))) return error("Configuration profile not found",404);
       if (path === "/manifest.json") {
-        const sources = await getSources(env);
+        const sources = await getSources(env, profileId);
         const manifests = await Promise.all(sources.map((s) => sourceManifest(s).catch(() => null)));
         const types = new Set(["movie", "series"]); for (const manifest of manifests) for (const t of (manifest?.types ?? [])) types.add(t);
         const catalogs = ["movie", "series"].map((type) => {
@@ -167,11 +215,11 @@ export default {
         return response({ id: "org.nuvio.addon-manager", version: "0.2.0", name: "Nuvio Add-on Manager", description: "Unified catalogs and streams from your configured add-ons.", resources: ["catalog", "meta", "stream", "subtitles"], types: [...types], catalogs, behaviorHints: { configurable: false, configurationRequired: false } });
       }
       const catalogMatch = path.match(/^\/catalog\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
-      if (catalogMatch) return response(await aggregateCatalog(decodeURIComponent(catalogMatch[1]), request, env, catalogMatch[3] ? decodeURIComponent(catalogMatch[3]) : ""));
+      if (catalogMatch) return response(await aggregateCatalog(decodeURIComponent(catalogMatch[1]), request, env, catalogMatch[3] ? decodeURIComponent(catalogMatch[3]) : "", profileId));
       const streamMatch = path.match(/^\/stream\/([^/]+)\/([^/]+)\.json$/);
       if (streamMatch) {
         const type = decodeURIComponent(streamMatch[1]), id = decodeURIComponent(streamMatch[2]);
-        const [sources, filters] = await Promise.all([getSources(env), getFilters(env)]);
+        const [sources, filters] = await Promise.all([getSources(env, profileId), getFilters(env, profileId)]);
         const results = await Promise.all(sources.map(async (source) => {
           try { const data = await fetchJson(sourceEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); return (Array.isArray(data.streams) ? data.streams : []).map((s) => ({ ...s, name: s.name || source.name, description: [s.description, "Source: " + source.name].filter(Boolean).join("\n") })); } catch { return []; }
         }));
@@ -180,14 +228,14 @@ export default {
       }
       const metaMatch = path.match(/^\/meta\/([^/]+)\/([^/]+)\.json$/);
       if (metaMatch) {
-        const type = decodeURIComponent(metaMatch[1]), id = decodeURIComponent(metaMatch[2]), sources = await getSources(env);
+        const type = decodeURIComponent(metaMatch[1]), id = decodeURIComponent(metaMatch[2]), sources = await getSources(env, profileId);
         for (const source of sources) { try { const data = await fetchJson(sourceEndpoint(source, "meta/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); if (data.meta) return response(data); } catch { /* try next source */ } }
         return response({ meta: null }, 404);
       }
       const subtitleMatch = path.match(/^\/subtitles\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (subtitleMatch) {
         const type = decodeURIComponent(subtitleMatch[1]), id = decodeURIComponent(subtitleMatch[2]), extra = subtitleMatch[3] ? "/" + new URLSearchParams(decodeURIComponent(subtitleMatch[3])).toString().replace(/\+/g, "%20") : "";
-        const sources = await getSources(env);
+        const sources = await getSources(env, profileId);
         const results = await Promise.all(sources.map(async (source) => {
           try { const data = await fetchJson(sourceEndpoint(source, "subtitles/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + extra + ".json")); return Array.isArray(data.subtitles) ? data.subtitles : []; } catch { return []; }
         }));
