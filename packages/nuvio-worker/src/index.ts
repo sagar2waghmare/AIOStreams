@@ -86,6 +86,14 @@ function isBlocked(stream: JsonObject, filters: Filters): boolean {
 function isRecord(value: unknown): value is JsonObject {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
+function metadataLookupIds(type: string, id: string): string[] {
+  const ids = [id];
+  if (type === "series" || type.startsWith("anime")) {
+    const episodeId = id.match(/^(.*):([0-9]+):([0-9]+)$/);
+    if (episodeId?.[1]) ids.push(episodeId[1]);
+  }
+  return ids;
+}
 function mergeMetadataObjects(primary: JsonObject, fallback: JsonObject): JsonObject {
   const merged: JsonObject = { ...fallback, ...primary };
   for (const [key, fallbackValue] of Object.entries(fallback)) {
@@ -355,11 +363,15 @@ export default {
       const metaMatch = path.match(/^\/meta\/([^/]+)\/([^/]+)\.json$/);
       if (metaMatch) {
         const type = decodeURIComponent(metaMatch[1]), id = decodeURIComponent(metaMatch[2]), sources = await getSources(env, profileId);
+        const lookupIds = metadataLookupIds(type, id);
         const candidates = await Promise.all(sources.map(async (source) => {
-          try {
-            const data = await fetchJson(sourceEndpoint(source, "meta/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json"));
-            return isRecord(data.meta) ? data.meta : null;
-          } catch { return null; }
+          for (const lookupId of lookupIds) {
+            try {
+              const data = await fetchJson(sourceEndpoint(source, "meta/" + encodeURIComponent(type) + "/" + encodeURIComponent(lookupId) + ".json"));
+              if (isRecord(data.meta)) return data.meta;
+            } catch { /* try the next compatible ID form */ }
+          }
+          return null;
         }));
         const meta = mergeMetadataList(candidates.filter((item): item is JsonObject => item !== null));
         return meta ? response({ meta }) : response({ meta: null }, 404);
