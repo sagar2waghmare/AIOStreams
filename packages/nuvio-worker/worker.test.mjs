@@ -318,3 +318,50 @@ test("empty provider responses produce a valid empty stream list", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+test("original release parser recognizes pixel dimensions for minimum-quality filters", async () => {
+  const config = {
+    addons: [{ id: "source", name: "Source", manifest_url: "https://source.example/manifest.json", enabled: 1 }],
+    filters: { ...defaultFilters(), minimumQuality: "1080p" },
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    streams: [
+      { name: "The Beldham 2024 1920x1080 WEB-DL", url: "https://media.example/1080.mkv" },
+      { name: "The Beldham 2024 720p WEB-DL", url: "https://media.example/720.mkv" },
+    ],
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/stream/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    const { streams } = await result.json();
+    assert.equal(streams.length, 1);
+    assert.equal(streams[0].url, "https://media.example/1080.mkv");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("seeders improve ranking when stream quality is otherwise equal", async () => {
+  const config = {
+    addons: [{ id: "source", name: "Source", manifest_url: "https://source.example/manifest.json", enabled: 1 }],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    streams: [
+      { name: "Movie 2024 1080p WEB-DL", url: "https://media.example/low.mkv", torrent: { seeders: 1 } },
+      { name: "Movie 2024 1080p WEB-DL", url: "https://media.example/high.mkv", torrent: { seeders: 1000 } },
+    ],
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/stream/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    const { streams } = await result.json();
+    assert.equal(streams[0].url, "https://media.example/high.mkv");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
