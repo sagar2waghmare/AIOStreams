@@ -219,7 +219,8 @@ export default {
           if (!(await profileAuthorized(request, existing))) return error("Invalid profile edit token",401);
           const config = body.config;
           if (!config || !Array.isArray(config.addons) || !config.filters || !Array.isArray(config.filters.blockedWords) || !Object.prototype.hasOwnProperty.call(QUALITY, config.filters.minimumQuality)) return error("Invalid profile configuration.");
-          for (const addon of config.addons) { if (typeof addon.name !== "string" || typeof addon.manifest_url !== "string" || typeof addon.enabled !== "number") return error("Invalid add-on entry."); safeManifestUrl(addon.manifest_url); }
+          if (config.addons.length > 30) return error("A profile can contain at most 30 add-ons.");
+          await Promise.all(config.addons.map(async (addon) => { if (typeof addon.name !== "string" || typeof addon.manifest_url !== "string" || typeof addon.enabled !== "number") throw new Error("Invalid add-on entry."); await fetchJson(safeManifestUrl(addon.manifest_url).toString()); }));
           const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0,80) : existing.name;
           await env.DB.prepare("UPDATE config_profiles SET name=?,config_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(name,JSON.stringify(config),profileApiMatch[1]).run();
           return response({ id: existing.id, name, config, installUrl: url.origin + "/p/" + existing.id + "/manifest.json" });
@@ -272,7 +273,7 @@ export default {
           }
           return { type, id: "nuvio_all_" + type, name: "All " + (type === "movie" ? "Movies" : "Series"), extra: [...extras.values()], pageSize: 100, showInHome: true };
         });
-        return response({ id: "org.nuvio.addon-manager", version: "0.2.0", name: "Nuvio Add-on Manager", description: "Unified catalogs and streams from your configured add-ons.", resources: ["catalog", "meta", "stream", "subtitles"], types: [...types], catalogs, behaviorHints: { configurable: false, configurationRequired: false } });
+        return response({ id: "org.nuvio.addon-manager", version: "0.3.0", name: "Nuvio Add-on Manager", description: "Unified catalogs and streams from your configured add-ons.", resources: ["catalog", "meta", "stream", "subtitles"], types: [...types], catalogs, behaviorHints: { configurable: false, configurationRequired: false } });
       }
       const catalogMatch = path.match(/^\/catalog\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (catalogMatch) return response(await aggregateCatalog(decodeURIComponent(catalogMatch[1]), request, env, catalogMatch[3] ? decodeURIComponent(catalogMatch[3]) : "", profileId));
