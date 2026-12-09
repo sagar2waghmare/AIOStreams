@@ -41,6 +41,7 @@ async function getFilters(env, profileId) {
   const row = await env.DB.prepare("SELECT value FROM manager_settings WHERE key='filters'").first();
   if (!row) return DEFAULT_FILTERS; try { return { ...DEFAULT_FILTERS, ...JSON.parse(row.value) }; } catch { return DEFAULT_FILTERS; }
 }
+async function sourceManifest(source) { return fetchJson(source.manifest_url); }
 function sourceEndpoint(source, path) { const target = new URL(path.replace(/^\/+/, ""), addonBase(source.manifest_url)); const original = new URL(source.manifest_url); original.searchParams.forEach((value, key) => target.searchParams.set(key, value)); return target.toString(); }
 function queryString(req) { return new URL(req.url).searchParams.toString(); }
 function scoreStream(stream, filters) {
