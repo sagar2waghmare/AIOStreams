@@ -8,7 +8,9 @@ A Cloudflare Workers-compatible Stremio/Nuvio protocol gateway. It is intentiona
 - Nuvio catalog extras (such as search and skip) advertised as object descriptors and forwarded using Nuvio's extra path segment. The deployed Worker is `https://nuvio-addon-manager.smart-upload-stream.workers.dev`.
 - Aggregated movie and series catalogs from enabled add-on sources.
 - Add-on source and filter management endpoints protected by `ADMIN_TOKEN`.
-- Dashboard controls for blocked stream words, minimum quality, preferred languages/sources, cached bonus, catalog genres/title words/year range, and advanced quality weights.
+- A multi-section AIOStreams-inspired dashboard for add-ons, catalog rules, stream exclusions, ranking weights, and installation.
+- Isolated configuration profiles, each with a private edit key and its own Nuvio installation URL (`/p/{profileId}/manifest.json`).
+- Self-service profile creation with hashed edit-key storage and per-IP hourly creation limits.
 - Editable stream exclusions and preference-based ranking, with no paid AI service.
 - Preservation of query-string configuration on source manifest URLs.
 - A `/health` check that reports configured/reachable source counts and sanitized upstream errors.
@@ -42,10 +44,11 @@ The build command compiles `src/index.ts` into the deployable `worker.js` module
 - `GET /meta/:type/:id.json`
 - `GET /stream/:type/:id.json`
 - `GET /subtitles/:type/:id.json` and the optional Nuvio extra path segment
-- `GET /api/addons`, `POST /api/addons`, `PATCH /api/addons/:id`, `DELETE /api/addons/:id`
-- `GET /api/filters`, `PUT /api/filters`
+- `POST /api/profiles` (creates a profile and returns its edit key once)
+- `GET /api/profiles/:id`, `PUT /api/profiles/:id`, `DELETE /api/profiles/:id` (require that profile's private edit key)
+- Legacy admin APIs: `GET /api/addons`, `POST /api/addons`, `PATCH /api/addons/:id`, `DELETE /api/addons/:id`, `GET /api/filters`, `PUT /api/filters`
 
-Management API requests require `Authorization: Bearer <ADMIN_TOKEN>`.
+Profile management requests require `Authorization: Bearer <profile-edit-key>`. The dashboard keeps this key in browser local storage. The public installation URL does not grant permission to edit a profile.
 
 ## Important
 
