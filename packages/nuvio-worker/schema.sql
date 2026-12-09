@@ -14,3 +14,12 @@ CREATE TABLE IF NOT EXISTS manager_settings (
 
 INSERT OR IGNORE INTO manager_settings (key, value)
 VALUES ('filters', '{"blockedWords":[],"minimumQuality":"SD","preferredLanguages":[],"preferredSources":[],"qualityWeights":{"4K":40,"2160p":40,"1080p":30,"720p":20,"480p":10},"cachedBonus":15,"catalogFilters":{"blockedGenres":[],"includeGenres":[],"blockedWords":[],"minYear":null,"maxYear":null}}');
+ 
+-- Each installation profile has an isolated set of sources and filters.
+CREATE TABLE IF NOT EXISTS config_profiles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  config_json TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
