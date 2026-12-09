@@ -1,3 +1,4 @@
+import { parseTorrentTitle } from "@aiostreams/release-parser";
 type Source = { id: string; name: string; manifest_url: string; enabled: number };
 type Filters = { blockedWords: string[]; minimumQuality: string; preferredLanguages: string[]; preferredSources: string[]; qualityWeights: Record<string, number>; cachedBonus: number; catalogFilters: { blockedGenres: string[]; includeGenres: string[]; blockedWords: string[]; minYear: number | null; maxYear: number | null } };
 interface Statement { bind(...values: unknown[]): Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<{ results: T[] }>; run(): Promise<unknown> }
@@ -60,14 +61,36 @@ async function getFilters(env: Env, profileId?: string): Promise<Filters> {
 async function sourceManifest(source: Source): Promise<JsonObject> { return fetchJson(source.manifest_url); }
 function sourceEndpoint(source: Source, path: string): string { const target = new URL(path.replace(/^\/+/, ""), addonBase(source.manifest_url)); const original = new URL(source.manifest_url); original.searchParams.forEach((value, key) => target.searchParams.set(key, value)); return target.toString(); }
 function queryString(req: Request): string { return new URL(req.url).searchParams.toString(); }
+const releaseParseCache = new Map<string, ReturnType<typeof parseTorrentTitle>>();
+function parseReleaseTitle(title: string): ReturnType<typeof parseTorrentTitle> {
+  const cached = releaseParseCache.get(title);
+  if (cached) {
+    releaseParseCache.delete(title);
+    releaseParseCache.set(title, cached);
+    return cached;
+  }
+  const parsed = parseTorrentTitle(title);
+  if (releaseParseCache.size >= 2000) {
+    const oldest = releaseParseCache.keys().next().value;
+    if (oldest !== undefined) releaseParseCache.delete(oldest);
+  }
+  releaseParseCache.set(title, parsed);
+  return parsed;
+}
+function streamQuality(text: string): string {
+  const parsedResolution = parseReleaseTitle(text).resolution;
+  const matchedQuality = parsedResolution ?? text.match(/\b(2160p|4k|1080p|720p|480p)\b/i)?.[1] ?? "SD";
+  return matchedQuality.toLowerCase() === "4k" ? "4K" : matchedQuality.toLowerCase();
+}
 function scoreStream(stream: JsonObject, filters: Filters): number {
   const text = [stream.name, stream.title, stream.description].filter(Boolean).join(" ").toLowerCase();
-  const matchedQuality = text.match(/\b(2160p|4k|1080p|720p|480p)\b/i)?.[1] ?? "SD";
-  const quality = matchedQuality.toLowerCase() === "4k" ? "4K" : matchedQuality.toLowerCase();
+  const quality = streamQuality(text);
   let score = filters.qualityWeights?.[quality] ?? 0;
   if (/cached|⚡|real.?debrid|torbox/i.test(text)) score += filters.cachedBonus ?? 0;
   if (filters.preferredLanguages?.some((v) => text.includes(v.toLowerCase()))) score += 20;
   if (filters.preferredSources?.some((v) => text.includes(v.toLowerCase()))) score += 15;
+  const seeders = Number(stream.torrent?.seeders ?? stream.seeders ?? 0);
+  if (Number.isFinite(seeders) && seeders > 0) score += Math.min(20, Math.round(Math.log2(seeders + 1) * 3));
   return score;
 }
 function isPlayableStream(stream: JsonObject): boolean {
@@ -79,8 +102,7 @@ function isPlayableStream(stream: JsonObject): boolean {
 function isBlocked(stream: JsonObject, filters: Filters): boolean {
   const text = [stream.name, stream.title, stream.description].filter(Boolean).join(" ").toLowerCase();
   if ((filters.blockedWords ?? []).some((word) => word && text.includes(word.toLowerCase()))) return true;
-  const matchedQuality = text.match(/\b(2160p|4k|1080p|720p|480p)\b/i)?.[1] ?? "SD";
-  const quality = matchedQuality.toLowerCase() === "4k" ? "4K" : matchedQuality.toLowerCase();
+  const quality = streamQuality(text);
   return (QUALITY[quality] ?? 0) < (QUALITY[filters.minimumQuality] ?? 0);
 }
 function isRecord(value: unknown): value is JsonObject {
