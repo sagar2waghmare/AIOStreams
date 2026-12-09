@@ -125,6 +125,25 @@ function isBlocked(stream: JsonObject, filters: Filters): boolean {
 function isRecord(value: unknown): value is JsonObject {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
+function deduplicateSubtitles(items: JsonObject[]): JsonObject[] {
+  const unique: JsonObject[] = [];
+  const byKey = new Map<string, JsonObject>();
+  for (const item of items) {
+    const lang = String(item.lang ?? item.language ?? "").toLowerCase();
+    const format = String(item.format ?? "").toLowerCase();
+    const identity = typeof item.url === "string" && item.url ? "url:" + item.url : typeof item.id === "string" && item.id ? "id:" + item.id : "";
+    if (!identity) { unique.push(item); continue; }
+    const key = identity + "|lang:" + lang + "|format:" + format;
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, item);
+      unique.push(item);
+    } else {
+      Object.assign(existing, mergeMetadataObjects(existing, item));
+    }
+  }
+  return unique;
+}
 function streamDedupKey(stream: JsonObject): string | null {
   const fileIndex = stream.fileIdx ?? stream.torrent?.fileIdx ?? 0;
   if (typeof stream.url === "string" && stream.url) return "url:" + stream.url + "|file:" + fileIndex;
@@ -499,7 +518,7 @@ export default {
         const results = await Promise.all(sources.map(async (source) => {
           try { const data = await fetchJson(sourceEndpoint(source, "subtitles/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + extra + ".json")); return Array.isArray(data.subtitles) ? data.subtitles : []; } catch { return []; }
         }));
-        return response({ subtitles: results.flat() });
+        return response({ subtitles: deduplicateSubtitles(results.flat()) });
       }
       return error("Not found", 404);
     } catch (e) { return error(e instanceof Error ? e.message : "Unexpected error", 502); }
