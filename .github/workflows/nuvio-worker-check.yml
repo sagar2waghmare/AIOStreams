@@ -61,5 +61,5 @@ jobs:
           for (const field of ["minimumSeeders", "blockedReleaseTypes", "preferredAudio", "preferredVisualTags", "preferredCodecs", "seedersBonus", "runDiagnostics"]) {
             assert.ok(dashboard.includes(field), "dashboard must expose " + field);
           }
-          console.log("Latest subtitle and playback deployment smoke checks passed.");
+          console.log("Provider diagnostics dashboard smoke checks passed.");
           NODE
