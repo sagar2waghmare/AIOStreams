@@ -55,7 +55,7 @@ function catalogAllowed(meta, filters) {
   if (rules.maxYear !== null && year && year > rules.maxYear) return false;
   return true;
 }
-async function aggregateCatalog(type , req, env, extraSegment = "" ) {
+async function aggregateCatalog(type , req, env, extraSegment = "") {
   const sources = await getSources(env);
   const manifests = await Promise.all(sources.map(async (s) => { try { return { source: s, manifest: await sourceManifest(s) }; } catch { return null; } }));
   const requested = new URLSearchParams(extraSegment);
