@@ -107,7 +107,8 @@ function isBlocked(stream: JsonObject, filters: Filters): boolean {
   const quality = streamQuality(text);
   if ((QUALITY[quality] ?? 0) < (QUALITY[filters.minimumQuality] ?? 0)) return true;
   const seeders = Number(stream.torrent?.seeders ?? stream.seeders ?? 0);
-  if ((filters.minimumSeeders ?? 0) > 0 && seeders < filters.minimumSeeders) return true;
+  const minimumSeeders = Number(filters.minimumSeeders ?? 0);
+  if (minimumSeeders > 0 && (!Number.isFinite(seeders) || seeders < minimumSeeders)) return true;
   if (filters.blockedReleaseTypes?.some((tag) => tag && text.includes(tag.toLowerCase()))) return true;
   return false;
 }
