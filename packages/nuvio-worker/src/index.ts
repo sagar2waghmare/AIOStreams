@@ -83,6 +83,41 @@ function isBlocked(stream: JsonObject, filters: Filters): boolean {
   const quality = matchedQuality.toLowerCase() === "4k" ? "4K" : matchedQuality.toLowerCase();
   return (QUALITY[quality] ?? 0) < (QUALITY[filters.minimumQuality] ?? 0);
 }
+function isRecord(value: unknown): value is JsonObject {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+function mergeMetadataObjects(primary: JsonObject, fallback: JsonObject): JsonObject {
+  const merged: JsonObject = { ...fallback, ...primary };
+  for (const [key, fallbackValue] of Object.entries(fallback)) {
+    const primaryValue = primary[key];
+    if (key === "videos" && Array.isArray(primaryValue) && Array.isArray(fallbackValue)) {
+      const videos = new Map<string, JsonObject>();
+      for (const video of [...primaryValue, ...fallbackValue]) {
+        if (!isRecord(video)) continue;
+        const videoKey = String(video.id ?? String(video.season ?? "") + ":" + String(video.episode ?? "") + ":" + String(video.title ?? ""));
+        const existing = videos.get(videoKey);
+        videos.set(videoKey, existing ? mergeMetadataObjects(existing, video) : video);
+      }
+      merged.videos = [...videos.values()];
+    } else if (Array.isArray(primaryValue) && Array.isArray(fallbackValue)) {
+      const values = new Map<string, unknown>();
+      for (const value of [...primaryValue, ...fallbackValue]) {
+        const valueKey = isRecord(value) ? String(value.id ?? value.name ?? JSON.stringify(value)) : String(value);
+        if (!values.has(valueKey)) values.set(valueKey, value);
+      }
+      merged[key] = [...values.values()];
+    } else if (isRecord(primaryValue) && isRecord(fallbackValue)) {
+      merged[key] = mergeMetadataObjects(primaryValue, fallbackValue);
+    } else if (primaryValue === undefined || primaryValue === null || primaryValue === "") {
+      merged[key] = fallbackValue;
+    }
+  }
+  return merged;
+}
+function mergeMetadataList(items: JsonObject[]): JsonObject | null {
+  if (!items.length) return null;
+  return items.slice(1).reduce((merged, item) => mergeMetadataObjects(merged, item), items[0]);
+}
 function uniqueMetas(items: JsonObject[]): JsonObject[] {
   const seen = new Set<string>();
   return items.filter((item) => { const key = String(item.imdb_id || item.imdbId || item.id || (String(item.name || item.title || "").toLowerCase() + "|" + (item.releaseInfo || ""))); if (seen.has(key)) return false; seen.add(key); return true; });
@@ -297,8 +332,14 @@ export default {
       const metaMatch = path.match(/^\/meta\/([^/]+)\/([^/]+)\.json$/);
       if (metaMatch) {
         const type = decodeURIComponent(metaMatch[1]), id = decodeURIComponent(metaMatch[2]), sources = await getSources(env, profileId);
-        for (const source of sources) { try { const data = await fetchJson(sourceEndpoint(source, "meta/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); if (data.meta) return response(data); } catch { /* try next source */ } }
-        return response({ meta: null }, 404);
+        const candidates = await Promise.all(sources.map(async (source) => {
+          try {
+            const data = await fetchJson(sourceEndpoint(source, "meta/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json"));
+            return isRecord(data.meta) ? data.meta : null;
+          } catch { return null; }
+        }));
+        const meta = mergeMetadataList(candidates.filter((item): item is JsonObject => item !== null));
+        return meta ? response({ meta }) : response({ meta: null }, 404);
       }
       const subtitleMatch = path.match(/^\/subtitles\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
       if (subtitleMatch) {
