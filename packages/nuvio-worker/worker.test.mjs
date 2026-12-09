@@ -584,3 +584,37 @@ test("preferred codecs can reorder otherwise equal releases", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+test("subtitle aggregation merges duplicate resolvers and preserves alternate subtitle URLs", async () => {
+  const config = {
+    addons: [
+      { id: "one", name: "Provider One", manifest_url: "https://one.example/manifest.json", enabled: 1 },
+      { id: "two", name: "Provider Two", manifest_url: "https://two.example/manifest.json", enabled: 1 },
+    ],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const first = String(input).includes("one.example");
+    const subtitles = first
+      ? [{ id: "eng", lang: "eng", url: "https://subs.example/en.vtt", headers: { Referer: "https://one.example/" } }]
+      : [
+          { id: "eng", lang: "eng", url: "https://subs.example/en.vtt", headers: { "User-Agent": "Provider Two" } },
+          { id: "eng-alt", lang: "eng", url: "https://mirror.example/en.vtt" },
+        ];
+    return new Response(JSON.stringify({ subtitles }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/subtitles/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    const { subtitles } = await result.json();
+    assert.equal(subtitles.length, 2);
+    const primary = subtitles.find((subtitle) => subtitle.url === "https://subs.example/en.vtt");
+    assert.equal(primary.headers.Referer, "https://one.example/");
+    assert.equal(primary.headers["User-Agent"], "Provider Two");
+    assert.ok(subtitles.some((subtitle) => subtitle.url === "https://mirror.example/en.vtt"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
