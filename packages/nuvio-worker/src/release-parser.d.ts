@@ -4,6 +4,8 @@ declare module "@aiostreams/release-parser" {
     quality?: string;
     codec?: string;
     audio?: string[];
+    hdr?: string[];
+    releaseTypes?: string[];
     languages?: string[];
     year?: string;
     seasons?: number[];
