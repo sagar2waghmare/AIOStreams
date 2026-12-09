@@ -23,7 +23,7 @@ function addonBase(manifestUrl: string): string { const u = new URL(manifestUrl)
 async function fetchJson(url: string): Promise<JsonObject> {
   let current = safeManifestUrl(url);
   for (let redirects = 0; redirects <= 3; redirects++) {
-    const res = await fetch(current, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000), redirect: "manual" });
+    const res = await fetch(current, { headers: { accept: "application/json", "accept-language": "en-US,en;q=0.9", "user-agent": "Stremio/4.4.168" }, signal: AbortSignal.timeout(10000), redirect: "manual" });
     if ([301, 302, 303, 307, 308].includes(res.status)) {
       const location = res.headers.get("location");
       if (!location) throw new Error("Upstream redirect did not include a location.");
@@ -69,6 +69,12 @@ function scoreStream(stream: JsonObject, filters: Filters): number {
   if (filters.preferredLanguages?.some((v) => text.includes(v.toLowerCase()))) score += 20;
   if (filters.preferredSources?.some((v) => text.includes(v.toLowerCase()))) score += 15;
   return score;
+}
+function isPlayableStream(stream: JsonObject): boolean {
+  if (!stream || typeof stream !== "object" || Array.isArray(stream)) return false;
+  const text = [stream.name, stream.title, stream.description].filter(Boolean).join(" ").toLowerCase();
+  if (/donat|support the project|join (our |the )?discord|no streams found|click here to donate|latest updates.*support|rate.?limit exceeded|too many requests|temporarily unavailable|service unavailable|upstream error|failed to fetch|request failed/i.test(text)) return false;
+  return ["url", "infoHash", "ytId", "externalUrl"].some((key) => typeof stream[key] === "string" && stream[key].trim().length > 0);
 }
 function isBlocked(stream: JsonObject, filters: Filters): boolean {
   const text = [stream.name, stream.title, stream.description].filter(Boolean).join(" ").toLowerCase();
@@ -221,7 +227,7 @@ export default {
           const config = body.config as ProfileConfig;
           if (!config || !Array.isArray(config.addons) || !config.filters || !Array.isArray(config.filters.blockedWords) || !Object.prototype.hasOwnProperty.call(QUALITY, config.filters.minimumQuality)) return error("Invalid profile configuration.");
           if (config.addons.length > 30) return error("A profile can contain at most 30 add-ons.");
-          await Promise.all(config.addons.map(async (addon) => { if (typeof addon.name !== "string" || typeof addon.manifest_url !== "string" || typeof addon.enabled !== "number") throw new Error("Invalid add-on entry."); await fetchJson(safeManifestUrl(addon.manifest_url).toString()); }));
+          await Promise.all(config.addons.map(async (addon) => { if (typeof addon.name !== "string" || typeof addon.manifest_url !== "string" || ![0, 1].includes(addon.enabled)) throw new Error("Invalid add-on entry."); const manifestUrl = safeManifestUrl(addon.manifest_url).toString(); if (addon.enabled === 1) await fetchJson(manifestUrl); }));
           const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0,80) : existing.name;
           await env.DB.prepare("UPDATE config_profiles SET name=?,config_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(name,JSON.stringify(config),profileApiMatch[1]).run();
           return response({ id: existing.id, name, config, installUrl: url.origin + "/p/" + existing.id + "/manifest.json" });
@@ -283,7 +289,7 @@ export default {
         const type = decodeURIComponent(streamMatch[1]), id = decodeURIComponent(streamMatch[2]);
         const [sources, filters] = await Promise.all([getSources(env, profileId), getFilters(env, profileId)]);
         const results = await Promise.all(sources.map(async (source) => {
-          try { const data = await fetchJson(sourceEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); return (Array.isArray(data.streams) ? data.streams : []).map((s: JsonObject) => ({ ...s, name: s.name || source.name, description: [s.description, "Source: " + source.name].filter(Boolean).join("\n") })); } catch { return []; }
+          try { const data = await fetchJson(sourceEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); return (Array.isArray(data.streams) ? data.streams : []).filter(isPlayableStream).map((s: JsonObject) => ({ ...s, name: s.name || source.name, description: [s.description, "Source: " + source.name].filter(Boolean).join("\n") })); } catch { return []; }
         }));
         const streams = results.flat().filter((s) => !isBlocked(s, filters)).map((s) => ({ ...s, _score: scoreStream(s, filters) })).sort((a, b) => b._score - a._score).map(({ _score, ...s }) => s);
         return response({ streams });
