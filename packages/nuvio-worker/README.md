@@ -11,7 +11,7 @@ A Cloudflare Workers-compatible Stremio/Nuvio protocol gateway. It is intentiona
 - A multi-section AIOStreams-inspired dashboard for add-ons, catalog rules, stream exclusions, ranking weights, and installation.
 - Isolated configuration profiles, each with a private edit key and its own Nuvio installation URL (`/p/{profileId}/manifest.json`).
 - Self-service profile creation with hashed edit-key storage and per-IP hourly creation limits.
-- Editable stream exclusions and preference-based ranking, using the original AIOStreams release-title parser for resolution detection.
+- Editable stream exclusions and ranking preferences for quality, minimum seeders, release tags, languages, audio, visual tags, and source priority, using the original AIOStreams release-title parser.
 - Multi-provider metadata merging, including episode-ID fallback for IMDb, TVDB, TMDB, and common anime ID forms.
 - Catalog metadata merging and safe duplicate-resolver removal while preserving alternate playback URLs.
 - Playback stream pass-through that preserves provider headers, behavior hints, and subtitle entries.
