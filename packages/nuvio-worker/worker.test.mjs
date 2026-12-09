@@ -95,3 +95,57 @@ test("stream endpoint drops notices and keeps playable resolver entries", async 
     globalThis.fetch = originalFetch;
   }
 });
+test("metadata merges primary values with missing fields from fallback providers", async () => {
+  const config = {
+    addons: [
+      { id: "primary", name: "Primary", manifest_url: "https://primary.example/manifest.json", enabled: 1 },
+      { id: "fallback", name: "Fallback", manifest_url: "https://fallback.example/manifest.json", enabled: 1 },
+    ],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    const meta = url.includes("primary.example")
+      ? {
+          id: "tt1234567",
+          type: "movie",
+          name: "Primary title",
+          poster: "https://images.example/primary.jpg",
+          description: "",
+          genres: ["Action"],
+          videos: [{ id: "tt1234567:1:1", season: 1, episode: 1, title: "Pilot" }],
+        }
+      : {
+          id: "tt1234567",
+          type: "movie",
+          name: "Fallback title",
+          poster: "https://images.example/fallback.jpg",
+          description: "Description from fallback",
+          genres: ["Comedy"],
+          runtime: "90m",
+          videos: [
+            { id: "tt1234567:1:1", season: 1, episode: 1, overview: "Episode overview" },
+            { id: "tt1234567:1:2", season: 1, episode: 2, title: "Second episode" },
+          ],
+        };
+    return new Response(JSON.stringify({ meta }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/meta/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    const { meta } = await result.json();
+    assert.equal(meta.name, "Primary title");
+    assert.equal(meta.poster, "https://images.example/primary.jpg");
+    assert.equal(meta.description, "Description from fallback");
+    assert.equal(meta.runtime, "90m");
+    assert.deepEqual(meta.genres, ["Action", "Comedy"]);
+    assert.equal(meta.videos.length, 2);
+    assert.equal(meta.videos[0].title, "Pilot");
+    assert.equal(meta.videos[0].overview, "Episode overview");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
