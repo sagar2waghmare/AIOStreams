@@ -15,7 +15,7 @@ function addonBase(manifestUrl) { const u = new URL(manifestUrl); u.search = "";
 async function fetchJson(url) {
   let current = safeManifestUrl(url);
   for (let redirects = 0; redirects <= 3; redirects++) {
-    const res = await fetch(current, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000), redirect: "manual" });
+    const res = await fetch(current, { headers: { accept: "application/json", "accept-language": "en-US,en;q=0.9", "user-agent": "Stremio/4.4.168" }, signal: AbortSignal.timeout(10000), redirect: "manual" });
     if ([301, 302, 303, 307, 308].includes(res.status)) {
       const location = res.headers.get("location");
       if (!location) throw new Error("Upstream redirect did not include a location.");
