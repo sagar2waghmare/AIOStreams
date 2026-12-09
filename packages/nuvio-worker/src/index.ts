@@ -105,7 +105,14 @@ export default {
     const url = new URL(request.url), path = url.pathname;
     if (request.method === "OPTIONS") return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS", "access-control-allow-headers": "content-type,authorization" } });
     if (path === "/" || path === "/dashboard") return new Response(DASHBOARD, { headers: { "content-type": "text/html; charset=utf-8" } });
-    if (path === "/health") return response({ ok: true, service: "nuvio-addon-manager" });
+    if (path === "/health") {
+      const sources = await getSources(env);
+      const checks = await Promise.all(sources.map(async (source) => {
+        try { const manifest = await sourceManifest(source); return { ok: true, catalogs: Array.isArray(manifest.catalogs) ? manifest.catalogs.length : 0 }; }
+        catch { return { ok: false, catalogs: 0 }; }
+      }));
+      return response({ ok: true, service: "nuvio-addon-manager", configuredSources: sources.length, reachableSources: checks.filter((check) => check.ok).length });
+    }
     if (path.startsWith("/api/")) {
       if (!authorized(request, env)) return error("Unauthorized", 401);
       try {
