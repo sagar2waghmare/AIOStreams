@@ -645,3 +645,41 @@ test("configured add-on query parameters survive stream endpoint construction", 
     globalThis.fetch = originalFetch;
   }
 });
+test("dashboard diagnostics report playable counts and provider failures", async () => {
+  const config = {
+    addons: [
+      { id: "healthy", name: "Healthy source", manifest_url: "https://healthy.example/manifest.json", enabled: 1 },
+      { id: "broken", name: "Broken source", manifest_url: "https://broken.example/manifest.json", enabled: 1 },
+    ],
+    filters: defaultFilters(),
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    if (String(input).includes("broken.example")) {
+      return new Response(JSON.stringify({ error: "upstream unavailable" }), { status: 503 });
+    }
+    return new Response(JSON.stringify({
+      streams: [
+        { name: "1080p WEB-DL", url: "https://media.example/video.mkv" },
+        { name: "Click here to donate", externalUrl: "https://donate.example" },
+      ],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/diagnostics/stream/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    assert.equal(result.status, 200);
+    const { sources } = await result.json();
+    assert.equal(sources.length, 2);
+    const healthy = sources.find((source) => source.source === "Healthy source");
+    const broken = sources.find((source) => source.source === "Broken source");
+    assert.equal(healthy.returned, 2);
+    assert.equal(healthy.playable, 1);
+    assert.equal(healthy.afterFilters, 1);
+    assert.equal(broken.status, "error");
+    assert.match(broken.error, /503/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
