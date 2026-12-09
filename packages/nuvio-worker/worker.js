@@ -37,7 +37,8 @@ function sourceEndpoint(source, path) { const target = new URL(path.replace(/^\/
 function queryString(req) { return new URL(req.url).searchParams.toString(); }
 function scoreStream(stream, filters) {
   const text = [stream.name, stream.title, stream.description].filter(Boolean).join(" ").toLowerCase();
-  const quality = text.match(/\b(2160p|4k|1080p|720p|480p)\b/i)?.[1]?.toUpperCase() ?? "SD";
+  const matchedQuality = text.match(/\b(2160p|4k|1080p|720p|480p)\b/i)?.[1] ?? "SD";
+  const quality = matchedQuality.toLowerCase() === "4k" ? "4K" : matchedQuality.toLowerCase();
   let score = filters.qualityWeights?.[quality] ?? 0;
   if (/cached|⚡|real.?debrid|torbox/i.test(text)) score += filters.cachedBonus ?? 0;
   if (filters.preferredLanguages?.some((v) => text.includes(v.toLowerCase()))) score += 20;
@@ -47,7 +48,8 @@ function scoreStream(stream, filters) {
 function isBlocked(stream, filters) {
   const text = [stream.name, stream.title, stream.description].filter(Boolean).join(" ").toLowerCase();
   if ((filters.blockedWords ?? []).some((word) => word && text.includes(word.toLowerCase()))) return true;
-  const quality = text.match(/\b(2160p|4k|1080p|720p|480p)\b/i)?.[1]?.toUpperCase() ?? "SD";
+  const matchedQuality = text.match(/\b(2160p|4k|1080p|720p|480p)\b/i)?.[1] ?? "SD";
+  const quality = matchedQuality.toLowerCase() === "4k" ? "4K" : matchedQuality.toLowerCase();
   return (QUALITY[quality] ?? 0) < (QUALITY[filters.minimumQuality] ?? 0);
 }
 function uniqueMetas(items) {
