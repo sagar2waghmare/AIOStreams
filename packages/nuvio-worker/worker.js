@@ -1,4 +1,4 @@
-// ../../../../../tmp/nuvio-bundle/node_modules/@aiostreams/release-parser/dist/types.js
+// ../../node_modules/.pnpm/@aiostreams+release-parser@1.0.1/node_modules/@aiostreams/release-parser/dist/types.js
 var ValueSet = class {
   constructor() {
     this.existMap = /* @__PURE__ */ new Map();
@@ -19,7 +19,7 @@ var ValueSet = class {
   }
 };
 
-// ../../../../../tmp/nuvio-bundle/node_modules/@aiostreams/release-parser/dist/utils.js
+// ../../node_modules/.pnpm/@aiostreams+release-parser@1.0.1/node_modules/@aiostreams/release-parser/dist/utils.js
 var extensions = "3g2|3gp|avi|flv|mkv|mk3d|mov|mp2|mp4|m4v|mpe|mpeg|mpg|mpv|webm|wmv|ogm|divx|ts|m2ts|iso|vob|sub|idx|ttxt|txt|smi|srt|ssa|ass|vtt|nfo|html";
 var NON_ENGLISH_CHARS = "\\u3040-\\u309F\\u30A0-\\u30FF\\u4E00-\\u9FFF\\u0400-\\u04FF";
 var russianCastRegex = new RegExp(`(\\([^)]*[${NON_ENGLISH_CHARS}][^)]*\\))$|(?:\\/.*?)(\\(.*\\))$`, "u");
@@ -433,7 +433,7 @@ function matchIndices(match, str) {
   return indices;
 }
 
-// ../../../../../tmp/nuvio-bundle/node_modules/@aiostreams/release-parser/dist/prefilter.js
+// ../../node_modules/.pnpm/@aiostreams+release-parser@1.0.1/node_modules/@aiostreams/release-parser/dist/prefilter.js
 var BIT_NON_ASCII = 0;
 var BIT_CHAR_BASE = 1;
 var GRAM_BASE = 256;
@@ -1124,7 +1124,7 @@ function prefilterFor(handlers2) {
   return fresh;
 }
 
-// ../../../../../tmp/nuvio-bundle/node_modules/@aiostreams/release-parser/dist/parser.js
+// ../../node_modules/.pnpm/@aiostreams+release-parser@1.0.1/node_modules/@aiostreams/release-parser/dist/parser.js
 var grams = new GramSet();
 var needsWhitespaceCollapse = /\s\s|[^\S ]/;
 var OPEN_SQUARE_BRACKET = 91;
@@ -1388,7 +1388,7 @@ function parse(title, handlers2, usePrefilter = true) {
   return finalResult;
 }
 
-// ../../../../../tmp/nuvio-bundle/node_modules/@aiostreams/release-parser/dist/transforms.js
+// ../../node_modules/.pnpm/@aiostreams+release-parser@1.0.1/node_modules/@aiostreams/release-parser/dist/transforms.js
 function toValue(value) {
   return (title, m) => {
     m.value = value;
@@ -1628,7 +1628,7 @@ function toIntRangeTill() {
   };
 }
 
-// ../../../../../tmp/nuvio-bundle/node_modules/@aiostreams/release-parser/dist/validators.js
+// ../../node_modules/.pnpm/@aiostreams+release-parser@1.0.1/node_modules/@aiostreams/release-parser/dist/validators.js
 function validateOr(...validators) {
   return (input, idxs) => {
     return validators.some((v) => v(input, idxs));
@@ -1704,7 +1704,7 @@ function validateMatchedGroupsAreSame(...indices) {
   };
 }
 
-// ../../../../../tmp/nuvio-bundle/node_modules/@aiostreams/release-parser/dist/processors.js
+// ../../node_modules/.pnpm/@aiostreams+release-parser@1.0.1/node_modules/@aiostreams/release-parser/dist/processors.js
 function removeFromValue(re) {
   return (title, m) => {
     if (typeof m.value === "string" && m.value !== "") {
@@ -1714,7 +1714,7 @@ function removeFromValue(re) {
   };
 }
 
-// ../../../../../tmp/nuvio-bundle/node_modules/@aiostreams/release-parser/dist/handlers.js
+// ../../node_modules/.pnpm/@aiostreams+release-parser@1.0.1/node_modules/@aiostreams/release-parser/dist/handlers.js
 var handlers = [
   // Title handlers (lines 285-292 in handlers.go)
   {
@@ -4889,12 +4889,12 @@ var handlers = [
   }
 ];
 
-// ../../../../../tmp/nuvio-bundle/node_modules/@aiostreams/release-parser/dist/index.js
+// ../../node_modules/.pnpm/@aiostreams+release-parser@1.0.1/node_modules/@aiostreams/release-parser/dist/index.js
 function parseTorrentTitle(title) {
   return parse(title, handlers);
 }
 
-// packages/nuvio-worker/src/index.ts
+// src/index.ts
 var DEFAULT_FILTERS = { blockedWords: [], minimumQuality: "SD", preferredLanguages: [], preferredSources: [], qualityWeights: { "4K": 40, "2160p": 40, "1080p": 30, "720p": 20, "480p": 10 }, cachedBonus: 15, catalogFilters: { blockedGenres: [], includeGenres: [], blockedWords: [], minYear: null, maxYear: null } };
 var QUALITY = { SD: 0, "480p": 1, "720p": 2, "1080p": 3, "2160p": 4, "4K": 4 };
 function response(data, status = 200) {
