@@ -462,3 +462,50 @@ test("episode metadata uses matching video IDs as cross-provider fallbacks", asy
     globalThis.fetch = originalFetch;
   }
 });
+test("minimum seeders and blocked release tags filter streams", async () => {
+  const config = {
+    addons: [{ id: "source", name: "Source", manifest_url: "https://source.example/manifest.json", enabled: 1 }],
+    filters: { ...defaultFilters(), minimumSeeders: 10, blockedReleaseTypes: ["cam", "scr"] },
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    streams: [
+      { name: "Movie 2024 1080p WEB-DL", url: "https://media.example/low.mkv", torrent: { seeders: 2 } },
+      { name: "Movie 2024 1080p WEB-DL", url: "https://media.example/high.mkv", torrent: { seeders: 100 } },
+      { name: "Movie 2024 1080p CAM", url: "https://media.example/cam.mkv", torrent: { seeders: 1000 } },
+    ],
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/stream/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    const { streams } = await result.json();
+    assert.equal(streams.length, 1);
+    assert.equal(streams[0].url, "https://media.example/high.mkv");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("preferred audio and visual tags add editable ranking bonuses", async () => {
+  const config = {
+    addons: [{ id: "source", name: "Source", manifest_url: "https://source.example/manifest.json", enabled: 1 }],
+    filters: { ...defaultFilters(), preferredAudio: ["Atmos"], preferredVisualTags: ["Dolby Vision"] },
+  };
+  const env = { DB: makeDb({ name: "Test profile", config }), ADMIN_TOKEN: "unused" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    streams: [
+      { name: "Movie 2024 1080p WEB-DL", url: "https://media.example/basic.mkv" },
+      { name: "Movie 2024 1080p WEB-DL Dolby Vision Dolby Atmos", url: "https://media.example/premium.mkv" },
+    ],
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const request = new Request(`https://nuvio.test/p/${profileId}/stream/movie/tt1234567.json`);
+    const result = await worker.fetch(request, env);
+    const { streams } = await result.json();
+    assert.equal(streams[0].url, "https://media.example/premium.mkv");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
