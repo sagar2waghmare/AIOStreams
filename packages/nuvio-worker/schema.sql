@@ -20,6 +20,12 @@ CREATE TABLE IF NOT EXISTS config_profiles (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   config_json TEXT NOT NULL,
+  edit_token_hash TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS profile_create_limits (
+  window_key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0
 );
