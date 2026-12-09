@@ -1,0 +1,22 @@
+name: Nuvio Worker checks
+
+on:
+  push:
+    branches: [nuvio-manager]
+    paths:
+      - "packages/nuvio-worker/**"
+      - ".github/workflows/nuvio-worker-check.yml"
+  pull_request:
+    paths:
+      - "packages/nuvio-worker/**"
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Type-check Worker
+        run: npx --yes --package typescript@5.9.3 tsc --noEmit -p packages/nuvio-worker/tsconfig.json
