@@ -86,6 +86,34 @@ function isBlocked(stream: JsonObject, filters: Filters): boolean {
 function isRecord(value: unknown): value is JsonObject {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
+function streamDedupKey(stream: JsonObject): string | null {
+  const fileIndex = stream.fileIdx ?? stream.torrent?.fileIdx ?? 0;
+  if (typeof stream.url === "string" && stream.url) return "url:" + stream.url + "|file:" + fileIndex;
+  if (typeof stream.externalUrl === "string" && stream.externalUrl) return "external:" + stream.externalUrl + "|file:" + fileIndex;
+  if (typeof stream.ytId === "string" && stream.ytId) return "youtube:" + stream.ytId;
+  const infoHash = stream.infoHash ?? stream.torrent?.infoHash;
+  if (typeof infoHash === "string" && infoHash) return "hash:" + infoHash.toLowerCase() + "|file:" + fileIndex;
+  return null;
+}
+function deduplicateStreams(streams: JsonObject[]): JsonObject[] {
+  const unique: JsonObject[] = [];
+  const byKey = new Map<string, JsonObject>();
+  for (const stream of streams) {
+    const key = streamDedupKey(stream);
+    if (!key) { unique.push(stream); continue; }
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, stream);
+      unique.push(stream);
+      continue;
+    }
+    const merged = mergeMetadataObjects(existing, stream);
+    const descriptions = [...new Set([existing.description, stream.description].filter((value) => typeof value === "string" && value.trim()))];
+    if (descriptions.length) merged.description = descriptions.join("\n");
+    Object.assign(existing, merged);
+  }
+  return unique;
+}
 function metadataLookupIds(type: string, id: string): string[] {
   const ids = [id];
   if (type === "series" || type.startsWith("anime")) {
@@ -359,7 +387,7 @@ export default {
         const results = await Promise.all(sources.map(async (source) => {
           try { const data = await fetchJson(sourceEndpoint(source, "stream/" + encodeURIComponent(type) + "/" + encodeURIComponent(id) + ".json")); return (Array.isArray(data.streams) ? data.streams : []).filter(isPlayableStream).map((s: JsonObject) => ({ ...s, name: s.name || source.name, description: [s.description, "Source: " + source.name].filter(Boolean).join("\n") })); } catch { return []; }
         }));
-        const streams = results.flat().filter((s) => !isBlocked(s, filters)).map((s) => ({ ...s, _score: scoreStream(s, filters) })).sort((a, b) => b._score - a._score).map(({ _score, ...s }) => s);
+        const streams = deduplicateStreams(results.flat().filter((s) => !isBlocked(s, filters))).map((s) => ({ ...s, _score: scoreStream(s, filters) })).sort((a, b) => b._score - a._score).map(({ _score, ...s }) => s);
         return response({ streams });
       }
       const metaMatch = path.match(/^\/meta\/([^/]+)\/([^/]+)\.json$/);
