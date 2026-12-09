@@ -61,3 +61,26 @@ Cloudflare compatibility flags: https://developers.cloudflare.com/workers/config
 ## Important scope note
 
 This plan restores the original AIOStreams engine behind the Nuvio interface. It does not promise that every upstream add-on always has a result, that every provider permits Cloudflare egress, or that proxying arbitrary video traffic fits within Cloudflare's free quotas.
+
+
+## Follow-up source inspection (2026-12-09)
+
+The first implementation pass must respect several details confirmed directly in the source:
+
+1. **There is already a database abstraction.** `packages/core/src/db/driver/types.ts` defines `DbDriver` with async `exec/query/one/maybeOne/count/tx`, dialect-aware fragments, ping and close. This is the right seam for a D1 adapter. However, `Dialect` currently permits only `sqlite | postgres`, and `packages/core/src/db/connect.ts` statically imports both native drivers plus Node `path/fs/url`. A D1 adapter therefore needs a new binding-based driver registration path and SQL compatibility tests; it is not enough to implement the interface and keep the existing connector.
+2. **D1 is not a drop-in SQLite connection.** The current SQLite driver uses synchronous `better-sqlite3`, WAL pragmas, a connection mutex and synchronous transaction ownership. D1 exposes asynchronous prepared statements and transaction/batch semantics. The adapter must preserve transaction guarantees or explicitly refactor callers that depend on them. D1 SQL parameter binding and supported SQLite syntax must be tested against every migration and repository query used by the stream path.
+3. **The original runtime has module-load and process-lifecycle assumptions.** `packages/core/src/config/index.ts` creates a SettingsStore and registers a recurring settings-sync task during `initialiseConfig()`. `packages/core/src/utils/env.ts` reads `process.env`, dotenv files, local resource JSON and Node filesystem/crypto modules. A Worker entrypoint must supply a Worker-safe bootstrap and avoid running process-global scheduled tasks per request.
+4. **The original core cache is backend-selecting, not just a simple map.** `packages/core/src/utils/cache.ts` can instantiate memory, SQL or Redis backends. Redis is a Node client; SQL cache uses the core DB. The Worker adapter must select a request-isolated memory backend or a Cloudflare binding backend, and must prevent cross-request mutable cache leakage.
+5. **The core engine is configured through its full `UserData` schema.** `AIOStreams` constructs Fetcher, Filterer, Precomputer, Deduplicator, Sorter, Limiter and Proxifier from `UserData`, then `initialise()` runs preset generation and manifest discovery. The current Nuvio profile shape (`addons[]` plus custom filters) is not a native `UserData` object. A tested translation model is required; arbitrary Stremio addon manifests must not be incorrectly treated as AIOStreams preset definitions.
+6. **Outbound HTTP is a major compatibility seam.** The original Wrapper calls shared `makeRequest`, which can use header presets, redirects, cooldowns and custom dispatchers. Cloudflare `fetch` cannot implement arbitrary Node socket dispatchers or SOCKS tunnels. Keep standard HTTPS add-on fetching first; mark unsupported proxy/impersonation modes as unsupported rather than silently dropping headers or proxy behavior.
+
+### Immediate technical gates before wiring the stream route
+
+- Add D1 as an explicit driver/runtime binding without importing `better-sqlite3` or `pg` into the Worker bundle.
+- Run the original migration set against D1 and compare schema/migration outcomes.
+- Prove transaction behavior for the repositories used by configuration, cache, metadata and locks.
+- Introduce a Worker bootstrap that initializes settings from supported bindings without dotenv, filesystem reads, recurring in-process tasks or Redis.
+- Define and validate the Nuvio-profile-to-`UserData` mapping, including how ordinary external Stremio add-ons enter the original pipeline.
+- Bundle the core entrypoint and inspect the complete dependency graph; a successful TypeScript compile alone is not a runtime compatibility test.
+- Only after these gates pass, connect `/stream/:type/:id.json` to `AIOStreams.initialise()`, `getStreams()` and `StremioTransformer.transformStreams()`.
+
